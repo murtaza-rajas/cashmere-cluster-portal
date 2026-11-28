@@ -3,7 +3,7 @@
 import { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { LayoutDashboard, Users, ShieldCheck, ClipboardList, Gift, Image as ImageIcon, ScrollText, CalendarHeart, Wrench, BarChart3, Plug, Palette, Mountain, LogOut, X, ChevronDown, BookOpen, Factory, Vote, Globe2, ShoppingBag, Layers, Mail, Sparkles, Megaphone } from "lucide-react";
+import { LayoutDashboard, Users, ShieldCheck, ClipboardList, Gift, Image as ImageIcon, ScrollText, CalendarHeart, Wrench, BarChart3, Plug, Palette, Mountain, LogOut, X, ChevronDown, BookOpen, Factory, Vote, Globe2, ShoppingBag, Layers, Mail, Sparkles, Megaphone, PenTool } from "lucide-react";
 import { useStaff, staffHasAnyRole } from "@/contexts/staff-context";
 import { API_URL } from "@/lib/api";
 
@@ -58,6 +58,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/staff/events", label: "Events & Invitations", icon: CalendarHeart, allowedRoles: ["Event Manager"] },
   { href: "/staff/care-repair", label: "Care & Repair", icon: Wrench, allowedRoles: ["Content Manager"] },
   { href: "/staff/design-lab", label: "Design Lab", icon: Palette, allowedRoles: ["Content Manager"] },
+  { href: "/staff/designers", label: "Designers", icon: PenTool, allowedRoles: ["Content Manager"] },
   { href: "/staff/stories", label: "Stories & Knowledge", icon: BookOpen, allowedRoles: ["Content Manager"] },
   { href: "/staff/mongolia", label: "Mongolia", icon: Mountain, allowedRoles: ["Content Manager", "Mongolia Editor"], children: MONGOLIA_CHILDREN },
   { href: "/staff/communication", label: "Communication", icon: Mail, allowedRoles: ["Newsletter Manager"] },

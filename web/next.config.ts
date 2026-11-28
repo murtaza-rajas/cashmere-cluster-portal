@@ -103,6 +103,11 @@ const nextConfig: NextConfig = {
       // Founders' Design Lab staff CRUD — no frontend page at
       // /design-catalog, so a blanket rewrite here is safe.
       { source: "/design-catalog/:path*", destination: `${apiOrigin}/design-catalog/:path*` },
+      // DCC Designer Hub (2026-11-30): staff designer admin and the designer's
+      // own API. Neither path has a frontend page (the Hub's pages live at
+      // /designer), so blanket rewrites are safe.
+      { source: "/designer-catalog/:path*", destination: `${apiOrigin}/designer-catalog/:path*` },
+      { source: "/designer-portal/:path*", destination: `${apiOrigin}/designer-portal/:path*` },
       // Cashmere Lovers Club Mongolia staff CRUD — no frontend page at
       // /mongolia-catalog, so a blanket rewrite here is safe.
       { source: "/mongolia-catalog/:path*", destination: `${apiOrigin}/mongolia-catalog/:path*` },

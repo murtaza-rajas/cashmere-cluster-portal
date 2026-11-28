@@ -765,6 +765,11 @@ export interface StaffDesign {
   active: boolean;
   sortOrder: number;
   createdAt: string;
+  // Designer Hub designs (null designer = made by staff).
+  designer: { id: string; name: string; studioName: string | null } | null;
+  reviewStatus: "DRAFT" | "SUBMITTED" | "CHANGES_REQUESTED" | "APPROVED";
+  reviewNote: string | null;
+  submittedAt: string | null;
 }
 
 export interface DesignInput {
@@ -830,6 +835,60 @@ export async function deleteDesignImage(id: string, slot: DesignImageSlot): Prom
   const res = await apiFetch(`/design-catalog/${id}/image/${slot}`, { method: "DELETE" });
   if (!res.ok) throw new Error(`Unexpected response removing design image: ${res.status}`);
 }
+
+// Approve a designer's submitted design (publishes it to the Design Lab) or
+// send it back with a note.
+export async function reviewDesign(
+  id: string,
+  decision: "APPROVE" | "REQUEST_CHANGES",
+  note?: string,
+): Promise<StaffDesign> {
+  const res = await apiFetch(`/design-catalog/${id}/review`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ decision, note }),
+  });
+  if (!res.ok) {
+    const body = await res.json().catch(() => null);
+    throw new Error(body?.message ?? `Unexpected response reviewing design: ${res.status}`);
+  }
+  return res.json();
+}
+
+// DCC Designer Hub designers (Admin → Designers).
+export interface StaffDesigner {
+  id: string;
+  email: string;
+  name: string;
+  studioName: string | null;
+  country: string | null;
+  status: "APPLIED" | "ACTIVE" | "SUSPENDED";
+  createdAt: string;
+  lastSignInAt: string | null;
+  designCount: number;
+  submittedCount: number;
+  publishedCount: number;
+}
+
+async function designerRequest<T>(path: string, method: string, body?: unknown): Promise<T> {
+  const res = await apiFetch(path, {
+    method,
+    headers: body === undefined ? undefined : { "Content-Type": "application/json" },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    const message = Array.isArray(data?.message) ? data.message[0] : data?.message;
+    throw new Error(message ?? `Unexpected response from the designer list: ${res.status}`);
+  }
+  return res.json();
+}
+
+export const fetchDesigners = () => designerRequest<StaffDesigner[]>("/designer-catalog", "GET");
+export const inviteDesigner = (input: { email: string; name: string; studioName?: string }) =>
+  designerRequest<StaffDesigner>("/designer-catalog", "POST", input);
+export const updateDesigner = (id: string, input: { status?: StaffDesigner["status"]; name?: string; studioName?: string }) =>
+  designerRequest<StaffDesigner>(`/designer-catalog/${id}`, "PATCH", input);
 
 export interface StaffMongoliaStory {
   id: string;
