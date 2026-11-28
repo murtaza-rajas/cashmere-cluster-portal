@@ -22,6 +22,7 @@ import { DesignsService, DesignImageSlot } from './designs.service';
 import { imageOnlyFileFilter } from '../common/image-upload.util';
 import { CreateDesignDto } from './dto/create-design.dto';
 import { UpdateDesignDto } from './dto/update-design.dto';
+import { ReviewDesignDto } from './dto/review-design.dto';
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 const VALID_SLOTS: DesignImageSlot[] = ['hero', 'swatch', 'sketch'];
@@ -60,9 +61,20 @@ export class DesignsController {
     return this.designs.update(id, dto, req.staffUser!.id);
   }
 
+  // Approve a designer's submitted design (publishes it to the Design Lab)
+  // or send it back with a note.
+  @Post(':id/review')
+  review(
+    @Param('id') id: string,
+    @Body() dto: ReviewDesignDto,
+    @Req() req: Request,
+  ) {
+    return this.designs.review(id, dto.decision, dto.note, req.staffUser!.id);
+  }
+
   @Delete(':id')
   remove(@Param('id') id: string, @Req() req: Request) {
-    return this.designs.remove(id, req.staffUser!.id);
+    return this.designs.remove(id, { staffUserId: req.staffUser!.id });
   }
 
   @Post(':id/image/:slot')
@@ -83,7 +95,9 @@ export class DesignsController {
       throw new BadRequestException('No file uploaded');
     }
     const validSlot = this.parseSlot(slot);
-    return this.designs.uploadImage(id, validSlot, file, req.staffUser!.id);
+    return this.designs.uploadImage(id, validSlot, file, {
+      staffUserId: req.staffUser!.id,
+    });
   }
 
   @Delete(':id/image/:slot')
@@ -93,7 +107,9 @@ export class DesignsController {
     @Req() req: Request,
   ) {
     const validSlot = this.parseSlot(slot);
-    return this.designs.removeImage(id, validSlot, req.staffUser!.id);
+    return this.designs.removeImage(id, validSlot, {
+      staffUserId: req.staffUser!.id,
+    });
   }
 
   private parseSlot(value: string): DesignImageSlot {

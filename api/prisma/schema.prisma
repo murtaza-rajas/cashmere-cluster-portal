@@ -234,6 +234,7 @@ model StaffUser {
   createdHomepageUpdates      HomepageUpdate[]      @relation("HomepageUpdatesCreatedBy")
   updatedCareGuides     CareGuide[]           @relation("CareGuidesUpdatedBy")
   createdDesigns        Design[]              @relation("DesignsCreatedBy")
+  invitedDesigners      Designer[]            @relation("DesignersInvitedBy")
   createdMongoliaStories MongoliaStory[]       @relation("MongoliaStoriesCreatedBy")
   createdMongoliaProducers MongoliaProducer[]  @relation("MongoliaProducersCreatedBy")
   reviewedMongoliaPhotos   MongoliaPhoto[]     @relation("MongoliaPhotosReviewedBy")
@@ -773,6 +774,50 @@ model Story {
 // measuring member interest while the design is being developed") — voting
 // only closes once a design reaches SELECTED_FOR_PRODUCTION, enforced in
 // designs.service.ts's canVote(), not just hidden in the UI.
+// DCC Designer Hub (Phase 1, started 2026-11-30). A designer is a separate
+// kind of account from members and staff, with its own email-code sign-in.
+// APPLIED is for the public application form (later step); staff-invited
+// designers start ACTIVE.
+enum DesignerStatus {
+  APPLIED
+  ACTIVE
+  SUSPENDED
+}
+
+model Designer {
+  id String @id @default(uuid())
+
+  email      String  @unique // lower-cased
+  name       String
+  studioName String?
+  bio        String?
+  country    String?
+  website    String?
+  instagram  String?
+
+  status DesignerStatus @default(ACTIVE)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  invitedById String?
+  invitedBy   StaffUser? @relation("DesignersInvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+
+  designs Design[]
+
+  @@index([status])
+}
+
+// Review of a designer's design before it appears in the CLC Design Lab.
+// Staff-created designs are APPROVED from the start (the default), so the
+// Design Lab works exactly as before for them.
+enum DesignReviewStatus {
+  DRAFT
+  SUBMITTED
+  CHANGES_REQUESTED
+  APPROVED
+}
+
 enum DesignStatus {
   CURRENT
   SELECTED_FOR_DEVELOPMENT
@@ -821,11 +866,22 @@ model Design {
   createdById String?
   createdBy   StaffUser? @relation("DesignsCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
 
+  // Set when a designer made this design in the Designer Hub (null for
+  // staff-made designs). Members only see it once reviewStatus is APPROVED
+  // and active is true.
+  designerId   String?
+  designer     Designer?          @relation(fields: [designerId], references: [id], onDelete: SetNull)
+  reviewStatus DesignReviewStatus @default(APPROVED)
+  reviewNote   String?
+  submittedAt  DateTime?
+
   favorites DesignFavorite[]
   votes     DesignVote[]
 
   @@index([active])
   @@index([status])
+  @@index([designerId])
+  @@index([reviewStatus])
 }
 
 // Save/heart — every tier with any Design Lab access at all (Founding,

@@ -1,4 +1,5 @@
 import {
+  BadRequestException,
   ForbiddenException,
   Injectable,
   NotFoundException,
@@ -16,6 +17,18 @@ const UPLOAD_DIR = join(process.cwd(), 'uploads', 'designs');
 const PUBLIC_PREFIX = '/uploads/designs';
 
 export type DesignImageSlot = 'hero' | 'swatch' | 'sketch';
+
+// Who changed a design: staff (Admin) or the designer (Designer Hub).
+export type DesignActor = { staffUserId: string } | { designerId: string };
+
+function actorFields(actor: DesignActor) {
+  return 'staffUserId' in actor
+    ? { actorStaffUserId: actor.staffUserId, metadata: {} }
+    : {
+        actorStaffUserId: undefined,
+        metadata: { designerId: actor.designerId },
+      };
+}
 const IMAGE_FIELD: Record<
   DesignImageSlot,
   'heroImageUrl' | 'swatchImageUrl' | 'sketchImageUrl'
@@ -60,7 +73,58 @@ export class DesignsService {
   findAllForStaff() {
     return this.prisma.design.findMany({
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
+      include: {
+        designer: { select: { id: true, name: true, studioName: true } },
+      },
     });
+  }
+
+  // Staff review of a designer's submitted design. Approving publishes it to
+  // the CLC Design Lab under the designer's name; asking for changes sends
+  // it back to the designer with a note.
+  async review(
+    id: string,
+    decision: 'APPROVE' | 'REQUEST_CHANGES',
+    note: string | undefined,
+    staffUserId: string,
+  ) {
+    const existing = await this.prisma.design.findUnique({
+      where: { id },
+      include: { designer: true },
+    });
+    if (!existing) throw new NotFoundException('Design not found');
+    if (!existing.designer || existing.reviewStatus !== 'SUBMITTED') {
+      throw new BadRequestException(
+        'Only designs a designer has submitted for review can be reviewed.',
+      );
+    }
+
+    const approve = decision === 'APPROVE';
+    const updated = await this.prisma.design.update({
+      where: { id },
+      data: approve
+        ? {
+            reviewStatus: 'APPROVED',
+            reviewNote: note?.trim() || null,
+            active: true,
+            designerName:
+              existing.designer.studioName || existing.designer.name,
+          }
+        : {
+            reviewStatus: 'CHANGES_REQUESTED',
+            reviewNote: note?.trim() || null,
+            active: false,
+          },
+    });
+
+    await this.auditLog.log({
+      actorStaffUserId: staffUserId,
+      action: approve ? 'design.approved' : 'design.changes_requested',
+      targetType: 'Design',
+      targetId: id,
+      metadata: { title: existing.title, designerId: existing.designer.id },
+    });
+    return updated;
   }
 
   async create(dto: CreateDesignDto, staffUserId: string) {
@@ -117,7 +181,7 @@ export class DesignsService {
     return updated;
   }
 
-  async remove(id: string, staffUserId: string) {
+  async remove(id: string, actor: DesignActor) {
     const existing = await this.findOrThrow(id);
 
     await this.prisma.design.delete({ where: { id } });
@@ -129,12 +193,13 @@ export class DesignsService {
       if (url) await this.deletePhysicalFile(url);
     }
 
+    const who = actorFields(actor);
     await this.auditLog.log({
-      actorStaffUserId: staffUserId,
+      actorStaffUserId: who.actorStaffUserId,
       action: 'design.deleted',
       targetType: 'Design',
       targetId: id,
-      metadata: { title: existing.title },
+      metadata: { title: existing.title, ...who.metadata },
     });
 
     return { id };
@@ -146,7 +211,7 @@ export class DesignsService {
     id: string,
     slot: DesignImageSlot,
     file: Express.Multer.File,
-    staffUserId: string,
+    actor: DesignActor,
   ) {
     const existing = await this.findOrThrow(id);
     const field = IMAGE_FIELD[slot];
@@ -166,18 +231,19 @@ export class DesignsService {
       await this.deletePhysicalFile(previousUrl);
     }
 
+    const who = actorFields(actor);
     await this.auditLog.log({
-      actorStaffUserId: staffUserId,
+      actorStaffUserId: who.actorStaffUserId,
       action: previousUrl ? 'design.image_replaced' : 'design.image_uploaded',
       targetType: 'Design',
       targetId: id,
-      metadata: { slot },
+      metadata: { slot, ...who.metadata },
     });
 
     return updated;
   }
 
-  async removeImage(id: string, slot: DesignImageSlot, staffUserId: string) {
+  async removeImage(id: string, slot: DesignImageSlot, actor: DesignActor) {
     const existing = await this.findOrThrow(id);
     const field = IMAGE_FIELD[slot];
     const url = existing[field];
@@ -189,12 +255,13 @@ export class DesignsService {
     });
     await this.deletePhysicalFile(url);
 
+    const who = actorFields(actor);
     await this.auditLog.log({
-      actorStaffUserId: staffUserId,
+      actorStaffUserId: who.actorStaffUserId,
       action: 'design.image_removed',
       targetType: 'Design',
       targetId: id,
-      metadata: { slot },
+      metadata: { slot, ...who.metadata },
     });
 
     return updated;
@@ -213,7 +280,8 @@ export class DesignsService {
     }
 
     const designs = await this.prisma.design.findMany({
-      where: { active: true },
+      // Designer Hub designs appear only once staff have approved them.
+      where: { active: true, reviewStatus: 'APPROVED' },
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
       include: {
         _count: { select: { favorites: true, votes: true } },

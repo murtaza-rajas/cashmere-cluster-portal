@@ -1,4 +1,4 @@
-import type { StaffUser } from '@prisma/client';
+import type { Designer, StaffUser } from '@prisma/client';
 
 // What StaffJwtStrategy.validate() actually returns (via StaffService.findById) —
 // the raw StaffUser row plus a denormalized `roles` array, not just StaffUser
@@ -13,6 +13,8 @@ declare global {
       // Set by StaffAuthGuard.handleRequest — deliberately never req.user, so it
       // can never be confused with an authenticated Member (see auth/guards/jwt-auth.guard.ts).
       staffUser?: AuthenticatedStaffUser;
+      // Set by DesignerAuthGuard — the signed-in Designer Hub account.
+      designer?: Designer;
     }
   }
 }
