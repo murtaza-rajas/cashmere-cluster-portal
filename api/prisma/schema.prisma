@@ -31,8 +31,8 @@ datasource db {
 // ---------------------------------------------------------------------------
 
 enum MembershipTier {
-  FOUNDING   // First 1,500 paying members. Cap enforced via Shopify inventory, not here.
-  ANNUAL     // Paid, 1-year or 5-year term (see termLengthMonths).
+  FOUNDING // First 1,500 paying members. Cap enforced via Shopify inventory, not here.
+  ANNUAL // Paid, 1-year or 5-year term (see termLengthMonths).
   // Added 2026-10-07 — client simplified away recurring billing 2026-10-05,
   // replacing it with a one-time-payment 6-month tier (Norway only, label
   // only, no technical region restriction per the client's own answer). Real
@@ -42,10 +42,10 @@ enum MembershipTier {
   // page's own feature list being word-for-word identical between the two
   // tiers, not an explicit client answer; flag if that inference is wrong.
   SIX_MONTH
-  MONGOLIA   // Mongolia Community membership — separate price (free or ~$5/yr, TBD), scoped to
-             // the `region` field below. Deliberately its own tier rather than reusing NEWSLETTER
-             // or ANNUAL: it must never be inferred as carrying FOUNDING/ANNUAL's international
-             // commercial benefits. See PROJECT_TRACKER.md Section 3a.
+  MONGOLIA // Mongolia Community membership — separate price (free or ~$5/yr, TBD), scoped to
+  // the `region` field below. Deliberately its own tier rather than reusing NEWSLETTER
+  // or ANNUAL: it must never be inferred as carrying FOUNDING/ANNUAL's international
+  // commercial benefits. See PROJECT_TRACKER.md Section 3a.
   NEWSLETTER // Free tier. Existing Shopify customers/newsletter subscribers land here by default.
 }
 
@@ -81,7 +81,7 @@ enum Gender {
 }
 
 model Member {
-  id     String @id @default(uuid())
+  id String @id @default(uuid())
 
   // Shopify is the identity source of truth. We never store a password here —
   // login happens via Shopify Customer Accounts (OAuth), see PROJECT_TRACKER.md Section 3.
@@ -133,12 +133,12 @@ model Member {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  orders               MemberOrderCache[]
-  wishlistItems        WishlistItem[]
-  dataSubjectRequests  DataSubjectRequest[]
-  auditLogEntries      AuditLog[]           @relation("AuditLogTargetMember")
-  designFavorites      DesignFavorite[]
-  designVotes          DesignVote[]
+  orders                MemberOrderCache[]
+  wishlistItems         WishlistItem[]
+  dataSubjectRequests   DataSubjectRequest[]
+  auditLogEntries       AuditLog[]             @relation("AuditLogTargetMember")
+  designFavorites       DesignFavorite[]
+  designVotes           DesignVote[]
   mongoliaProducerVotes MongoliaProducerVote[]
   mongoliaPhotos        MongoliaPhoto[]
 
@@ -150,15 +150,15 @@ model Member {
 // Read-only summary cache of Shopify orders, kept in sync via webhook.
 // Shopify remains the system of record — we never store payment/card details here.
 model MemberOrderCache {
-  id             String   @id @default(uuid())
-  memberId       String
-  member         Member   @relation(fields: [memberId], references: [id], onDelete: Cascade)
+  id       String @id @default(uuid())
+  memberId String
+  member   Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
 
   shopifyOrderId String   @unique
   orderNumber    String
   totalAmount    Decimal  @db.Decimal(10, 2)
   currency       String
-  status         String   // Shopify's order/financial status string, cached as-is
+  status         String // Shopify's order/financial status string, cached as-is
   orderDate      DateTime
 
   // Line items from the same order webhook payload, cached as JSON rather than a
@@ -182,7 +182,7 @@ model MemberOrderCache {
 // unresolved design question — see the tracker — so this table has no writer
 // yet beyond this API's own endpoint.
 model WishlistItem {
-  id     String @id @default(uuid())
+  id       String @id @default(uuid())
   memberId String
   member   Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
 
@@ -216,31 +216,32 @@ model StaffUser {
   // Milestone 1 deliverable) without forcing a schema change later.
   authProviderId String? @unique
 
-  isActive    Boolean   @default(true)
-  startDate   DateTime  @default(now())
-  expiryDate  DateTime? // optional, per the client's spec (PDF Section 6)
-  mfaEnabled  Boolean   @default(false)
+  isActive   Boolean   @default(true)
+  startDate  DateTime  @default(now())
+  expiryDate DateTime? // optional, per the client's spec (PDF Section 6)
+  mfaEnabled Boolean   @default(false)
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
-  roleAssignments      StaffRoleAssignment[] @relation("AssignmentsForStaff")
-  grantedAssignments    StaffRoleAssignment[] @relation("AssignmentsGrantedBy")
-  auditLogEntries       AuditLog[]            @relation("AuditLogActor")
-  createdBenefits       Benefit[]             @relation("BenefitsCreatedBy")
-  uploadedSiteImages    SiteImage[]           @relation("SiteImagesUploadedBy")
-  createdEvents         Event[]               @relation("EventsCreatedBy")
+  roleAssignments             StaffRoleAssignment[] @relation("AssignmentsForStaff")
+  grantedAssignments          StaffRoleAssignment[] @relation("AssignmentsGrantedBy")
+  auditLogEntries             AuditLog[]            @relation("AuditLogActor")
+  createdBenefits             Benefit[]             @relation("BenefitsCreatedBy")
+  uploadedSiteImages          SiteImage[]           @relation("SiteImagesUploadedBy")
+  createdEvents               Event[]               @relation("EventsCreatedBy")
   createdExclusiveCollections ExclusiveCollection[] @relation("ExclusiveCollectionsCreatedBy")
   createdHomepageUpdates      HomepageUpdate[]      @relation("HomepageUpdatesCreatedBy")
-  updatedCareGuides     CareGuide[]           @relation("CareGuidesUpdatedBy")
-  createdDesigns        Design[]              @relation("DesignsCreatedBy")
-  invitedDesigners      Designer[]            @relation("DesignersInvitedBy")
-  createdMongoliaStories MongoliaStory[]       @relation("MongoliaStoriesCreatedBy")
-  createdMongoliaProducers MongoliaProducer[]  @relation("MongoliaProducersCreatedBy")
-  reviewedMongoliaPhotos   MongoliaPhoto[]     @relation("MongoliaPhotosReviewedBy")
-  createdStories           Story[]             @relation("StoriesCreatedBy")
-  updatedMembershipLevels  MembershipLevel[]   @relation("MembershipLevelsUpdatedBy")
-  createdNewsletterCampaigns NewsletterCampaign[] @relation("NewsletterCampaignsCreatedBy")
+  updatedCareGuides           CareGuide[]           @relation("CareGuidesUpdatedBy")
+  createdDesigns              Design[]              @relation("DesignsCreatedBy")
+  invitedDesigners            Designer[]            @relation("DesignersInvitedBy")
+  invitedProducers            Producer[]            @relation("ProducersInvitedBy")
+  createdMongoliaStories      MongoliaStory[]       @relation("MongoliaStoriesCreatedBy")
+  createdMongoliaProducers    MongoliaProducer[]    @relation("MongoliaProducersCreatedBy")
+  reviewedMongoliaPhotos      MongoliaPhoto[]       @relation("MongoliaPhotosReviewedBy")
+  createdStories              Story[]               @relation("StoriesCreatedBy")
+  updatedMembershipLevels     MembershipLevel[]     @relation("MembershipLevelsUpdatedBy")
+  createdNewsletterCampaigns  NewsletterCampaign[]  @relation("NewsletterCampaignsCreatedBy")
 
   @@index([email])
 }
@@ -304,7 +305,7 @@ model AuditLog {
   targetMember   Member? @relation("AuditLogTargetMember", fields: [targetMemberId], references: [id], onDelete: SetNull)
 
   reason   String? // required by the client's spec for exceptions/deletions
-  metadata Json?   // before/after snapshot, free-form
+  metadata Json? // before/after snapshot, free-form
 
   createdAt DateTime @default(now())
 
@@ -325,7 +326,7 @@ model AuditLog {
 
 enum BenefitType {
   BENEFIT // My Benefits — fixed per-tier perks (term, discount, welcome gift, etc.)
-  OFFER   // Member Offers — rotating/time-limited offers catalog
+  OFFER // Member Offers — rotating/time-limited offers catalog
 }
 
 model Benefit {
@@ -450,7 +451,7 @@ model SiteImage {
   // ephemeral-filesystem production deployment.
   url String
 
-  uploadedAt   DateTime  @default(now())
+  uploadedAt   DateTime   @default(now())
   uploadedById String?
   uploadedBy   StaffUser? @relation("SiteImagesUploadedBy", fields: [uploadedById], references: [id], onDelete: SetNull)
 
@@ -570,7 +571,7 @@ model Event {
   // Free text either way — a venue address for IN_PERSON, or a platform name
   // ("Zoom", "Instagram Live") for ONLINE. Optional: the client's own dummy
   // events shipped with only "In person"/"Online" and no further detail.
-  location String?
+  location     String?
 
   // Null renders the same honest "Date to be announced" placeholder the
   // hardcoded dummy events already used — not every event has a confirmed
@@ -749,10 +750,10 @@ model Story {
 
   sections StorySection[]
 
+  homepageUpdates HomepageUpdate[]
+
   @@index([status])
   @@index([categoryId])
-
-  homepageUpdates HomepageUpdate[]
 }
 
 // Founders' Design Lab (client email 2026-09-07/08) — international portal
@@ -1091,7 +1092,7 @@ model CareGuide {
   // page — real content lands here incrementally, not all at once.
   body String?
 
-  updatedAt   DateTime  @updatedAt
+  updatedAt   DateTime   @updatedAt
   updatedById String?
   updatedBy   StaffUser? @relation("CareGuidesUpdatedBy", fields: [updatedById], references: [id], onDelete: SetNull)
 }
@@ -1213,4 +1214,44 @@ model ShopifyAdminToken {
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+}
+
+// DCC Producer Portal (Phase 1, started 2026-11-30) — the "factory" side.
+// A producer is its own kind of account (like a designer), with its own
+// email-code sign-in. Separate from MongoliaProducer, which is CLC content
+// about herders and producers in Mongolia, not a login.
+enum ProducerStatus {
+  ACTIVE
+  SUSPENDED
+}
+
+model Producer {
+  id String @id @default(uuid())
+
+  email       String  @unique // lower-cased
+  companyName String
+  contactName String?
+  country     String?
+  city        String?
+  website     String?
+  about       String?
+
+  // Factory profile — free text for now, until we know which fields
+  // producers actually fill in and compare on.
+  products        String? // what they make, e.g. "knitwear, scarves"
+  materials       String? // e.g. "cashmere, yak, merino"
+  minimumOrder    String? // e.g. "50 pieces per style"
+  leadTime        String? // e.g. "6–8 weeks"
+  monthlyCapacity String? // e.g. "2,000 pieces"
+  certifications  String? // e.g. "GOTS, SFA"
+
+  status ProducerStatus @default(ACTIVE)
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  invitedById String?
+  invitedBy   StaffUser? @relation("ProducersInvitedBy", fields: [invitedById], references: [id], onDelete: SetNull)
+
+  @@index([status])
 }

@@ -19,7 +19,7 @@ const HOUR_MS = 60 * 60 * 1000;
 export const INVALID_CODE =
   "That code isn't right or has expired. Please try again or request a new code.";
 
-export type LoginCodePurpose = 'member' | 'staff' | 'designer';
+export type LoginCodePurpose = 'member' | 'staff' | 'designer' | 'producer';
 
 export interface LoginCodeEmail {
   subject: string;

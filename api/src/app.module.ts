@@ -19,6 +19,7 @@ import { IntegrationsModule } from './integrations/integrations.module';
 import { StaffDashboardModule } from './staff-dashboard/staff-dashboard.module';
 import { DesignsModule } from './designs/designs.module';
 import { DesignersModule } from './designers/designers.module';
+import { ProducersModule } from './producers/producers.module';
 import { MongoliaModule } from './mongolia/mongolia.module';
 import { OrdersModule } from './orders/orders.module';
 import { StoriesModule } from './stories/stories.module';
@@ -53,6 +54,7 @@ import { ShowcaseModule } from './showcase/showcase.module';
     StaffDashboardModule,
     DesignsModule,
     DesignersModule,
+    ProducersModule,
     MongoliaModule,
     OrdersModule,
     StoriesModule,

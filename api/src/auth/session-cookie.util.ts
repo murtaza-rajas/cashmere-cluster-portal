@@ -11,6 +11,9 @@ export const STAFF_SESSION_COOKIE = 'clc_staff_session';
 // member and staff sessions.
 export const DESIGNER_SESSION_COOKIE = 'dcc_designer_session';
 
+// DCC Producer Portal session (2026-11-30) — likewise its own cookie.
+export const PRODUCER_SESSION_COOKIE = 'dcc_producer_session';
+
 // Shared between auth.controller.ts (sets this cookie) and session.controller.ts
 // (clears it) — clearCookie only actually clears a cookie if path/domain match
 // exactly what it was set with, so this exists to keep both call sites from
