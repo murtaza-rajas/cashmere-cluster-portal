@@ -879,7 +879,7 @@ async function designerRequest<T>(path: string, method: string, body?: unknown):
   if (!res.ok) {
     const data = await res.json().catch(() => null);
     const message = Array.isArray(data?.message) ? data.message[0] : data?.message;
-    throw new Error(message ?? `Unexpected response from the designer list: ${res.status}`);
+    throw new Error(message ?? `Unexpected response from the server: ${res.status}`);
   }
   return res.json();
 }
@@ -889,6 +889,33 @@ export const inviteDesigner = (input: { email: string; name: string; studioName?
   designerRequest<StaffDesigner>("/designer-catalog", "POST", input);
 export const updateDesigner = (id: string, input: { status?: StaffDesigner["status"]; name?: string; studioName?: string }) =>
   designerRequest<StaffDesigner>(`/designer-catalog/${id}`, "PATCH", input);
+
+// DCC Producer Portal producers (Admin → Factories).
+export interface StaffProducer {
+  id: string;
+  email: string;
+  companyName: string;
+  contactName: string | null;
+  country: string | null;
+  city: string | null;
+  website: string | null;
+  about: string | null;
+  products: string | null;
+  materials: string | null;
+  minimumOrder: string | null;
+  leadTime: string | null;
+  monthlyCapacity: string | null;
+  certifications: string | null;
+  status: "ACTIVE" | "SUSPENDED";
+  createdAt: string;
+  lastSignInAt: string | null;
+}
+
+export const fetchProducers = () => designerRequest<StaffProducer[]>("/producer-catalog", "GET");
+export const inviteProducer = (input: { email: string; companyName: string; contactName?: string; country?: string }) =>
+  designerRequest<StaffProducer>("/producer-catalog", "POST", input);
+export const updateProducer = (id: string, input: { status: StaffProducer["status"] }) =>
+  designerRequest<StaffProducer>(`/producer-catalog/${id}`, "PATCH", input);
 
 export interface StaffMongoliaStory {
   id: string;

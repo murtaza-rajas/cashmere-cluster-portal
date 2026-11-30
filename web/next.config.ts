@@ -108,6 +108,10 @@ const nextConfig: NextConfig = {
       // /designer), so blanket rewrites are safe.
       { source: "/designer-catalog/:path*", destination: `${apiOrigin}/designer-catalog/:path*` },
       { source: "/designer-portal/:path*", destination: `${apiOrigin}/designer-portal/:path*` },
+      // DCC Producer Portal (2026-11-30): same pattern — the portal's pages
+      // live at /producer, so these API paths have no frontend page.
+      { source: "/producer-catalog/:path*", destination: `${apiOrigin}/producer-catalog/:path*` },
+      { source: "/producer-portal/:path*", destination: `${apiOrigin}/producer-portal/:path*` },
       // Cashmere Lovers Club Mongolia staff CRUD — no frontend page at
       // /mongolia-catalog, so a blanket rewrite here is safe.
       { source: "/mongolia-catalog/:path*", destination: `${apiOrigin}/mongolia-catalog/:path*` },

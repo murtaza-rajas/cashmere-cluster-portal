@@ -59,6 +59,7 @@ const NAV_ITEMS: NavItem[] = [
   { href: "/staff/care-repair", label: "Care & Repair", icon: Wrench, allowedRoles: ["Content Manager"] },
   { href: "/staff/design-lab", label: "Design Lab", icon: Palette, allowedRoles: ["Content Manager"] },
   { href: "/staff/designers", label: "Designers", icon: PenTool, allowedRoles: ["Content Manager"] },
+  { href: "/staff/factories", label: "Factories", icon: Factory, allowedRoles: ["Content Manager"] },
   { href: "/staff/stories", label: "Stories & Knowledge", icon: BookOpen, allowedRoles: ["Content Manager"] },
   { href: "/staff/mongolia", label: "Mongolia", icon: Mountain, allowedRoles: ["Content Manager", "Mongolia Editor"], children: MONGOLIA_CHILDREN },
   { href: "/staff/communication", label: "Communication", icon: Mail, allowedRoles: ["Newsletter Manager"] },
