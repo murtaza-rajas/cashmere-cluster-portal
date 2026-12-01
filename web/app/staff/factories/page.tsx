@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, Factory } from "lucide-react";
 import { useStaff, staffHasAnyRole } from "@/contexts/staff-context";
 import { fetchProducers, inviteProducer, updateProducer, type StaffProducer } from "@/lib/staff-api";
+import { PRODUCER_STATUS_LABEL, type ProducerStatus } from "@/lib/producer-api";
 
 // DCC Producer Portal admin (2026-11-30): add factories, see their profile,
 // suspend or re-activate them. Not the Mongolia "Producers" page, which is
@@ -38,8 +39,9 @@ export default function FactoriesAdminPage() {
       <div>
         <h1 className="font-serif text-3xl tracking-tight text-cashmere-text">Factories</h1>
         <p className="mt-1 max-w-3xl text-cashmere-text-muted">
-          DCC Producer Portal. Added factories sign in at <b>members.cashmerehouse.com/producer</b> with their email and a
-          one-time code, and fill in their factory profile.
+          DCC Producer Portal. Factories apply at <b>members.cashmerehouse.com/producer/apply</b>, or you add them here.
+          They sign in at <b>members.cashmerehouse.com/producer</b> with their email and a one-time code. Move an
+          application through the steps with its status; <b>Approved</b> opens the Producer Workspace (Level 2).
         </p>
       </div>
 
@@ -55,7 +57,22 @@ export default function FactoriesAdminPage() {
             No factories yet. Add the first one above.
           </p>
         )}
-        {producers?.map((p) => <ProducerCard key={p.id} producer={p} onChanged={load} />)}
+        {producers && producers.length > 0 && (
+          <>
+            {producers.filter(isApplication).length > 0 && (
+              <h3 className="text-sm font-semibold uppercase tracking-wide text-cashmere-text-muted">Applications</h3>
+            )}
+            {producers.filter(isApplication).map((p) => (
+              <ProducerCard key={p.id} producer={p} onChanged={load} />
+            ))}
+            {producers.some(isApplication) && producers.some((p) => !isApplication(p)) && (
+              <h3 className="mt-2 text-sm font-semibold uppercase tracking-wide text-cashmere-text-muted">Approved, declined and suspended</h3>
+            )}
+            {producers.filter((p) => !isApplication(p)).map((p) => (
+              <ProducerCard key={p.id} producer={p} onChanged={load} />
+            ))}
+          </>
+        )}
       </section>
     </div>
   );
@@ -129,6 +146,12 @@ function AddForm({ onAdded }: { onAdded: () => void }) {
   );
 }
 
+// Still in Level 1 (being reviewed).
+const isApplication = (p: StaffProducer) => !["ACTIVE", "DECLINED", "SUSPENDED"].includes(p.status);
+
+// In order: the Level 1 steps, approval, then the end states.
+const STATUS_OPTIONS: ProducerStatus[] = ["APPLIED", "IN_REVIEW", "MEETING", "ASSESSMENT", "AGREEMENT", "ACTIVE", "DECLINED", "SUSPENDED"];
+
 const PROFILE_ROWS: { key: keyof StaffProducer; label: string }[] = [
   { key: "products", label: "Makes" },
   { key: "materials", label: "Materials" },
@@ -144,14 +167,13 @@ function ProducerCard({ producer, onChanged }: { producer: StaffProducer; onChan
   const [busy, setBusy] = useState(false);
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const suspended = producer.status === "SUSPENDED";
   const filled = PROFILE_ROWS.filter(({ key }) => producer[key]);
 
-  async function toggle() {
+  async function changeStatus(status: ProducerStatus) {
     setBusy(true);
     setError(null);
     try {
-      await updateProducer(producer.id, { status: suspended ? "ACTIVE" : "SUSPENDED" });
+      await updateProducer(producer.id, { status });
       onChanged();
     } catch (err) {
       setError((err as Error).message);
@@ -170,18 +192,31 @@ function ProducerCard({ producer, onChanged }: { producer: StaffProducer; onChan
             {[producer.contactName, producer.email, place].filter(Boolean).join(" · ")}
           </p>
           <p className="mt-1 text-xs text-cashmere-text-muted">
+            {isApplication(producer) && `Applied ${new Date(producer.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} · `}
             Last sign-in:{" "}
             {producer.lastSignInAt
               ? new Date(producer.lastSignInAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })
               : "Never"}
           </p>
         </div>
-        <div className="flex items-center gap-3 text-sm">
-          <span className={suspended ? "text-red-700" : "text-green-800"}>{suspended ? "Suspended" : "Active"}</span>
-          <button type="button" disabled={busy} onClick={toggle} className="text-cashmere-accent-dark underline underline-offset-2 disabled:opacity-60">
-            {suspended ? "Re-activate" : "Suspend"}
-          </button>
-        </div>
+        <label htmlFor={`factory-status-${producer.id}`} className="flex items-center gap-2 text-sm text-cashmere-text-muted">
+          Status
+          <select
+            id={`factory-status-${producer.id}`}
+            value={producer.status}
+            disabled={busy}
+            onChange={(e) => changeStatus(e.target.value as ProducerStatus)}
+            className={`rounded-lg border border-cashmere-border bg-white px-2 py-1.5 text-sm disabled:opacity-60 ${
+              producer.status === "ACTIVE" ? "text-green-800" : ["DECLINED", "SUSPENDED"].includes(producer.status) ? "text-red-700" : "text-cashmere-text"
+            }`}
+          >
+            {STATUS_OPTIONS.map((s) => (
+              <option key={s} value={s}>
+                {PRODUCER_STATUS_LABEL[s]}
+              </option>
+            ))}
+          </select>
+        </label>
       </div>
       {error && <p role="alert" className="px-5 pb-3 text-sm text-red-700">{error}</p>}
       <div className="border-t border-cashmere-border px-5 py-3">

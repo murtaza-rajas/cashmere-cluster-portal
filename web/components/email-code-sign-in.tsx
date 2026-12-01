@@ -11,6 +11,7 @@ export function EmailCodeSignIn({
   requestCode,
   verifyCode,
   onSignedIn,
+  footer,
 }: {
   title: string;
   subtitle: string;
@@ -18,6 +19,8 @@ export function EmailCodeSignIn({
   requestCode: (email: string) => Promise<void>;
   verifyCode: (email: string, code: string) => Promise<void>;
   onSignedIn: () => void;
+  // Shown under the form, e.g. a link to apply.
+  footer?: React.ReactNode;
 }) {
   const [step, setStep] = useState<"email" | "code">("email");
   const [email, setEmail] = useState("");
@@ -143,6 +146,7 @@ export function EmailCodeSignIn({
             {error}
           </p>
         )}
+        {footer && <div className="mt-6">{footer}</div>}
       </div>
     </div>
   );

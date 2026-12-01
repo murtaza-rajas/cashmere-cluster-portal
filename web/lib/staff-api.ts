@@ -1,5 +1,6 @@
 import { apiFetch } from "./api";
 import type { Member, MemberOrder, CollectionItem, WishlistItem } from "./api";
+import type { ProducerStatus } from "./producer-api";
 
 // Separate from lib/api.ts's member-facing types/fetchers on purpose — staff
 // auth is a completely separate session (clc_staff_session cookie, different
@@ -906,7 +907,7 @@ export interface StaffProducer {
   leadTime: string | null;
   monthlyCapacity: string | null;
   certifications: string | null;
-  status: "ACTIVE" | "SUSPENDED";
+  status: ProducerStatus;
   createdAt: string;
   lastSignInAt: string | null;
 }

@@ -18,9 +18,38 @@ export interface Producer {
   leadTime: string | null;
   monthlyCapacity: string | null;
   certifications: string | null;
-  status: "ACTIVE" | "SUSPENDED";
+  status: ProducerStatus;
   createdAt: string;
 }
+
+export type ProducerStatus =
+  | "APPLIED"
+  | "IN_REVIEW"
+  | "MEETING"
+  | "ASSESSMENT"
+  | "AGREEMENT"
+  | "ACTIVE"
+  | "DECLINED"
+  | "SUSPENDED";
+
+// Level 1 steps in order. ACTIVE (approved) is the last one and opens Level 2.
+export const PRODUCER_STEPS: { status: ProducerStatus; label: string; description: string }[] = [
+  { status: "APPLIED", label: "Submitted", description: "We have received your application." },
+  { status: "IN_REVIEW", label: "Initial review", description: "The DCC team is reviewing your application and documents." },
+  { status: "MEETING", label: "Meeting", description: "We'll meet to get to know your company." },
+  { status: "ASSESSMENT", label: "Factory assessment", description: "We assess capacity, quality, production systems and sustainability." },
+  { status: "AGREEMENT", label: "Agreement", description: "We agree the terms of the partnership." },
+  { status: "ACTIVE", label: "Approved", description: "You are a DCC Approved Producer and have access to the Producer Workspace." },
+];
+
+export const PRODUCER_STATUS_LABEL: Record<ProducerStatus, string> = {
+  ...(Object.fromEntries(PRODUCER_STEPS.map((s) => [s.status, s.label])) as Record<ProducerStatus, string>),
+  DECLINED: "Declined",
+  SUSPENDED: "Suspended",
+};
+
+/** Level 2 (the workspace) opens only once DCC Admin has approved the producer. */
+export const isApprovedProducer = (p: Pick<Producer, "status">) => p.status === "ACTIVE";
 
 export type ProducerProfileInput = Partial<Omit<Producer, "id" | "email" | "status" | "createdAt">>;
 
@@ -54,3 +83,12 @@ export const signOutProducer = () => send<void>("/auth/producer-email/logout", "
 
 export const updateProducerProfile = (input: ProducerProfileInput) =>
   send<Producer>("/producer-portal/me", "PATCH", input);
+
+export type ProducerApplicationInput = ProducerProfileInput & {
+  email: string;
+  companyName: string;
+  acceptPrivacy: boolean;
+};
+
+export const applyAsProducer = (input: ProducerApplicationInput) =>
+  send<{ email: string; status: ProducerStatus }>("/producer-application", "POST", input);

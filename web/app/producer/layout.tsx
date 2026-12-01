@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
+import { Menu } from "lucide-react";
 import { EmailCodeSignIn } from "@/components/email-code-sign-in";
 import {
   fetchCurrentProducer,
@@ -11,6 +13,7 @@ import {
   type Producer,
 } from "@/lib/producer-api";
 import { ProducerProvider } from "@/contexts/producer-context";
+import ProducerSidebar from "@/components/producer-sidebar";
 
 type Status =
   | { state: "loading" }
@@ -18,11 +21,18 @@ type Status =
   | { state: "ready"; producer: Producer }
   | { state: "error"; message: string };
 
-// DCC Producer Portal (Phase 1, first step 2026-11-30). Producers sign in
-// with an emailed code; without a session the sign-in shows in place of the
-// page. For now the portal is the factory profile (page.tsx).
+// DCC Producer Portal. Producers and applicants sign in with an emailed
+// code; without a session the sign-in shows in place of the page. The
+// application form (/producer/apply) is public and skips all of this.
 export default function ProducerLayout({ children }: { children: React.ReactNode }) {
+  const pathname = usePathname();
+  if (pathname === "/producer/apply") return <>{children}</>;
+  return <SignedInPortal>{children}</SignedInPortal>;
+}
+
+function SignedInPortal({ children }: { children: React.ReactNode }) {
   const [status, setStatus] = useState<Status>({ state: "loading" });
+  const [menuOpen, setMenuOpen] = useState(false);
 
   const load = useCallback(() => {
     fetchCurrentProducer()
@@ -51,6 +61,14 @@ export default function ProducerLayout({ children }: { children: React.ReactNode
         requestCode={requestProducerCode}
         verifyCode={verifyProducerCode}
         onSignedIn={load}
+        footer={
+          <p className="text-center text-sm text-cashmere-text-muted">
+            Not a DCC producer yet?{" "}
+            <Link href="/producer/apply" className="text-cashmere-accent-dark underline underline-offset-2">
+              Apply to join DCC
+            </Link>
+          </p>
+        }
       />
     );
   }
@@ -70,23 +88,20 @@ export default function ProducerLayout({ children }: { children: React.ReactNode
 
   return (
     <ProducerProvider producer={status.producer} onProducerChange={(producer) => setStatus({ state: "ready", producer })}>
-    <div className="flex min-h-screen flex-col bg-cashmere-bg">
-      <header className="bg-cashmere-navy text-white">
-        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 px-4 py-4 sm:px-8">
-          <Link href="/producer" className="leading-tight">
-            <span className="block text-[11px] font-semibold uppercase tracking-[0.2em] text-white/60">Digital Cashmere Cluster</span>
-            <span className="font-serif text-xl">Producer Portal</span>
-          </Link>
-          <nav className="flex items-center gap-1 text-sm">
-            <span className="hidden px-3 py-1.5 text-white/75 sm:inline">{status.producer.companyName}</span>
-            <button type="button" onClick={signOut} className="rounded-full px-3 py-1.5 text-white/75 hover:text-white">
-              Sign out
+      <div className="flex min-h-screen bg-cashmere-bg md:h-screen">
+        <ProducerSidebar open={menuOpen} onClose={() => setMenuOpen(false)} onSignOut={signOut} />
+        <div className="flex min-w-0 flex-1 flex-col md:overflow-y-auto">
+          <header className="flex items-center justify-between gap-3 border-b border-cashmere-border bg-white px-4 py-3 sm:px-8">
+            <button type="button" onClick={() => setMenuOpen(true)} className="text-cashmere-text md:hidden" aria-label="Open menu">
+              <Menu size={22} strokeWidth={1.75} />
             </button>
-          </nav>
+            <p className="ml-auto truncate text-sm text-cashmere-text-muted">
+              <span className="font-medium text-cashmere-text">{status.producer.companyName}</span> · {status.producer.email}
+            </p>
+          </header>
+          <main className="w-full max-w-5xl flex-1 px-4 py-6 sm:px-8 sm:py-8">{children}</main>
         </div>
-      </header>
-      <main className="mx-auto w-full max-w-5xl flex-1 px-4 py-6 sm:px-8 sm:py-8">{children}</main>
-    </div>
+      </div>
     </ProducerProvider>
   );
 }

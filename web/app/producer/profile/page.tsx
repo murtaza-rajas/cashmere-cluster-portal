@@ -36,8 +36,9 @@ const PRODUCTION: Field[] = [
 const toForm = (p: Producer) =>
   Object.fromEntries([...COMPANY, ...PRODUCTION].map(({ key }) => [key, p[key] ?? ""])) as Record<FieldKey, string>;
 
-// The factory profile — what DCC and designers need to know to place a
-// sample or production order with this producer.
+// The company profile — the application at Level 1 (applicants keep it up
+// to date during review), and what DCC and designers need to know to place a
+// sample or production order once approved.
 export default function ProducerProfilePage() {
   const { producer, setProducer } = useProducer();
   const [form, setForm] = useState(() => toForm(producer));
@@ -86,10 +87,10 @@ export default function ProducerProfilePage() {
   return (
     <div className="flex max-w-3xl flex-col gap-6">
       <div>
-        <h1 className="font-serif text-3xl tracking-tight text-cashmere-text">Factory profile</h1>
+        <h1 className="font-serif text-3xl tracking-tight text-cashmere-text">Company profile</h1>
         <p className="mt-1 text-cashmere-text-muted">
-          Signed in as {producer.email}. This tells the DCC team and designers what you make and how you work. Design
-          requests and samples will appear here in the next step.
+          This tells the DCC team and designers what you make and how you work.
+          {producer.status !== "ACTIVE" && " It is part of your application, so keep it up to date while we review it."}
         </p>
       </div>
       <form onSubmit={save} className="flex flex-col gap-6">
