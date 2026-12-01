@@ -14,7 +14,9 @@ import { RolesGuard } from '../staff/guards/roles.guard';
 import { Roles } from '../staff/decorators/roles.decorator';
 import { ProducersService } from './producers.service';
 import { ProducerAuthGuard } from './guards/producer-auth.guard';
+import { clientIp } from '../common/client-ip';
 import {
+  ApplyProducerDto,
   InviteProducerDto,
   UpdateProducerDto,
   UpdateProducerProfileDto,
@@ -64,5 +66,17 @@ export class ProducerPortalController {
   @Patch('me')
   updateProfile(@Body() dto: UpdateProducerProfileDto, @Req() req: Request) {
     return this.producers.updateProfile(req.producer!, dto);
+  }
+}
+
+// Level 1: the public application form. No session — after applying, the
+// factory signs in with its email to follow and update the application.
+@Controller('producer-application')
+export class ProducerApplicationController {
+  constructor(private readonly producers: ProducersService) {}
+
+  @Post()
+  apply(@Body() dto: ApplyProducerDto, @Req() req: Request) {
+    return this.producers.apply(dto, clientIp(req));
   }
 }

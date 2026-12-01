@@ -11,8 +11,9 @@ import { ProducerAuthService } from './producer-auth.service';
 
 const PORTAL_NAME = 'DCC Producer Portal';
 
-// Producer Portal sign-in with an emailed 6-digit code. Only ACTIVE
-// producers get a code; anyone else gets the same response and no email.
+// Producer Portal sign-in with an emailed 6-digit code. Approved producers
+// and applicants get a code; suspended producers and unknown emails get the
+// same response and no email.
 @Injectable()
 export class ProducerEmailLoginService {
   constructor(
@@ -24,7 +25,7 @@ export class ProducerEmailLoginService {
 
   async requestCode(rawEmail: string, ipAddress: string | null): Promise<void> {
     const email = this.codes.normalize(rawEmail);
-    const producer = await this.findActive(email);
+    const producer = await this.findAllowed(email);
     await this.codes.issue({
       purpose: 'producer',
       email,
@@ -43,7 +44,7 @@ export class ProducerEmailLoginService {
   async verifyCode(rawEmail: string, rawCode: string): Promise<string> {
     const email = this.codes.normalize(rawEmail);
     const markUsed = await this.codes.check('producer', email, rawCode);
-    const producer = await this.findActive(email);
+    const producer = await this.findAllowed(email);
     if (!producer) throw new BadRequestException(INVALID_CODE);
 
     await markUsed();
@@ -56,11 +57,11 @@ export class ProducerEmailLoginService {
     return this.producerAuth.signSessionToken(producer.id);
   }
 
-  private findActive(email: string): Promise<Producer | null> {
+  private findAllowed(email: string): Promise<Producer | null> {
     return this.prisma.producer.findFirst({
       where: {
         email: { equals: email, mode: 'insensitive' },
-        status: 'ACTIVE',
+        status: { not: 'SUSPENDED' },
       },
     });
   }

@@ -1,4 +1,6 @@
 import {
+  Equals,
+  IsBoolean,
   IsEmail,
   IsEnum,
   IsOptional,
@@ -55,4 +57,21 @@ export class UpdateProducerProfileDto {
   @IsOptional() @IsString() @MaxLength(120) leadTime?: string;
   @IsOptional() @IsString() @MaxLength(120) monthlyCapacity?: string;
   @IsOptional() @IsString() @MaxLength(300) certifications?: string;
+}
+
+// Level 1: a factory applying through the public form. Same fields as the
+// profile; the company name, email and consent are required.
+export class ApplyProducerDto extends UpdateProducerProfileDto {
+  @IsEmail()
+  @MaxLength(254)
+  email: string;
+
+  @IsString()
+  @Matches(/\S/, { message: 'Please enter the company name' })
+  @MaxLength(160)
+  declare companyName: string;
+
+  @IsBoolean()
+  @Equals(true, { message: 'Please accept the privacy policy' })
+  acceptPrivacy: boolean;
 }

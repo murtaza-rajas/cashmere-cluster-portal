@@ -1220,9 +1220,17 @@ model ShopifyAdminToken {
 // A producer is its own kind of account (like a designer), with its own
 // email-code sign-in. Separate from MongoliaProducer, which is CLC content
 // about herders and producers in Mongolia, not a login.
+// Level 1 (application) steps, then ACTIVE = approved by DCC Admin, which is
+// what opens Level 2 (the workspace). Staff-added producers start ACTIVE.
 enum ProducerStatus {
   ACTIVE
   SUSPENDED
+  APPLIED
+  IN_REVIEW
+  MEETING
+  ASSESSMENT
+  AGREEMENT
+  DECLINED
 }
 
 model Producer {

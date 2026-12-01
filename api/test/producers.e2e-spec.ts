@@ -15,6 +15,10 @@ describe('Producer Portal (e2e)', () => {
   const sent: { to: string; text: string }[] = [];
   let ipCounter = 100;
   const ip = () => `198.51.100.${(ipCounter += 1) % 250}, 10.0.0.1`;
+  // Applications are limited per IP and the audit log keeps them, so each
+  // run uses fresh addresses.
+  const freshIp = () =>
+    `198.18.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}`;
 
   beforeAll(async () => {
     app = await createTestApp();
@@ -202,5 +206,106 @@ describe('Producer Portal (e2e)', () => {
       .send({ email: p.email })
       .expect(202);
     expect(sent.length).toBe(before);
+  });
+
+  it('Level 1: a factory applies, signs in to follow it, and staff approve it', async () => {
+    const email = uniqueEmail('apply');
+    const applyIp = freshIp();
+    // Consent is required.
+    await request(server())
+      .post('/producer-application')
+      .set('X-Forwarded-For', applyIp)
+      .send({ email, companyName: 'Applicant Knit', acceptPrivacy: false })
+      .expect(400);
+    // A status can't be smuggled in.
+    await request(server())
+      .post('/producer-application')
+      .set('X-Forwarded-For', applyIp)
+      .send({
+        email,
+        companyName: 'Applicant Knit',
+        acceptPrivacy: true,
+        status: 'ACTIVE',
+      })
+      .expect(400);
+    const applied = await request(server())
+      .post('/producer-application')
+      .set('X-Forwarded-For', applyIp)
+      .send({
+        email,
+        companyName: 'Applicant Knit',
+        products: 'Scarves',
+        acceptPrivacy: true,
+      })
+      .expect(201);
+    expect(applied.body).toEqual({ email, status: 'APPLIED' });
+    await request(server())
+      .post('/producer-application')
+      .set('X-Forwarded-For', applyIp)
+      .send({ email, companyName: 'Again', acceptPrivacy: true })
+      .expect(409);
+
+    // The applicant signs in and updates the application.
+    await request(server())
+      .post('/auth/producer-email/request')
+      .set('X-Forwarded-For', ip())
+      .send({ email })
+      .expect(202);
+    const ok = await request(server())
+      .post('/auth/producer-email/verify')
+      .send({ email, code: lastCodeFor(email) })
+      .expect(200);
+    const cookie = (ok.headers['set-cookie'] as unknown as string[])
+      .find((c) => c.startsWith('dcc_producer_session='))!
+      .split(';')[0];
+    const me = await request(server())
+      .patch('/producer-portal/me')
+      .set('Cookie', cookie)
+      .send({ monthlyCapacity: '500 pieces' })
+      .expect(200);
+    expect(me.body).toMatchObject({
+      status: 'APPLIED',
+      products: 'Scarves',
+      monthlyCapacity: '500 pieces',
+    });
+
+    // Staff move it through the steps and approve it.
+    const cm = await staffCookieFor('Content Manager');
+    for (const status of ['IN_REVIEW', 'MEETING', 'ACTIVE']) {
+      await request(server())
+        .patch(`/producer-catalog/${me.body.id}`)
+        .set('Cookie', cm)
+        .send({ status })
+        .expect(200);
+    }
+    const after = await request(server())
+      .get('/producer-portal/me')
+      .set('Cookie', cookie)
+      .expect(200);
+    expect(after.body.status).toBe('ACTIVE');
+  });
+
+  it('limits applications per connection', async () => {
+    const applyIp = freshIp();
+    for (let i = 0; i < 5; i += 1) {
+      await request(server())
+        .post('/producer-application')
+        .set('X-Forwarded-For', applyIp)
+        .send({
+          email: uniqueEmail(`flood${i}`),
+          companyName: 'Flood',
+          acceptPrivacy: true,
+        })
+        .expect(201);
+    }
+    await request(server())
+      .post('/producer-application')
+      .set('X-Forwarded-For', applyIp)
+      .send({
+        email: uniqueEmail('flood'),
+        companyName: 'Flood',
+        acceptPrivacy: true,
+      })
+      .expect(429);
   });
 });

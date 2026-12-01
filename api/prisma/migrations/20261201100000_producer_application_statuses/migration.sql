@@ -1,0 +1,7 @@
+-- AlterEnum
+ALTER TYPE "ProducerStatus" ADD VALUE 'APPLIED';
+ALTER TYPE "ProducerStatus" ADD VALUE 'IN_REVIEW';
+ALTER TYPE "ProducerStatus" ADD VALUE 'MEETING';
+ALTER TYPE "ProducerStatus" ADD VALUE 'ASSESSMENT';
+ALTER TYPE "ProducerStatus" ADD VALUE 'AGREEMENT';
+ALTER TYPE "ProducerStatus" ADD VALUE 'DECLINED';

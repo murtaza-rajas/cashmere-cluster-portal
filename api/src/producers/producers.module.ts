@@ -8,6 +8,7 @@ import { ProducerAuthGuard } from './guards/producer-auth.guard';
 import { ProducerEmailLoginService } from './producer-email-login.service';
 import { ProducerEmailLoginController } from './producer-email-login.controller';
 import {
+  ProducerApplicationController,
   ProducerCatalogController,
   ProducerPortalController,
 } from './producers.controller';
@@ -21,6 +22,7 @@ import {
     ProducerCatalogController,
     ProducerPortalController,
     ProducerEmailLoginController,
+    ProducerApplicationController,
   ],
   providers: [
     ProducersService,
