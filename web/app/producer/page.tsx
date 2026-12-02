@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { Check, CircleX } from "lucide-react";
+import { CircleX } from "lucide-react";
+import { ApplicationSteps } from "@/components/application-steps";
 import { useProducer } from "@/contexts/producer-context";
 import { PRODUCER_STEPS } from "@/lib/producer-api";
 
@@ -10,7 +11,6 @@ import { PRODUCER_STEPS } from "@/lib/producer-api";
 export default function ProducerApplicationStatusPage() {
   const { producer } = useProducer();
   const declined = producer.status === "DECLINED";
-  const current = PRODUCER_STEPS.findIndex((s) => s.status === producer.status);
   const approved = producer.status === "ACTIVE";
 
   return (
@@ -36,43 +36,7 @@ export default function ProducerApplicationStatusPage() {
           </p>
         </div>
       ) : (
-        <ol className="flex flex-col rounded-2xl border border-cashmere-border bg-white p-6">
-          {PRODUCER_STEPS.map((step, i) => {
-            const done = i < current || approved;
-            const now = i === current && !approved;
-            return (
-              <li key={step.status} className="flex gap-4">
-                <div className="flex flex-col items-center">
-                  <span
-                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full text-sm font-medium ${
-                      done
-                        ? "bg-cashmere-navy text-white"
-                        : now
-                          ? "border-2 border-cashmere-navy text-cashmere-navy"
-                          : "border border-cashmere-border text-cashmere-text-muted"
-                    }`}
-                  >
-                    {done ? <Check size={16} /> : i + 1}
-                  </span>
-                  {i < PRODUCER_STEPS.length - 1 && (
-                    <span className={`w-px flex-1 ${done ? "bg-cashmere-navy" : "bg-cashmere-border"}`} />
-                  )}
-                </div>
-                <div className={i < PRODUCER_STEPS.length - 1 ? "pb-6" : ""}>
-                  <p className={`font-medium ${done || now ? "text-cashmere-text" : "text-cashmere-text-muted"}`}>
-                    {step.label}
-                    {now && (
-                      <span className="ml-2 rounded-full bg-cashmere-accent/15 px-2 py-0.5 text-xs font-semibold text-cashmere-accent-dark">
-                        Current step
-                      </span>
-                    )}
-                  </p>
-                  <p className="text-sm text-cashmere-text-muted">{step.description}</p>
-                </div>
-              </li>
-            );
-          })}
-        </ol>
+        <ApplicationSteps steps={PRODUCER_STEPS} status={producer.status} />
       )}
 
       {!approved && !declined && (

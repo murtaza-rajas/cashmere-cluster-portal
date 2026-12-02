@@ -3,7 +3,8 @@
 import { useCallback, useEffect, useState } from "react";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { UserPlus } from "lucide-react";
+import { ChevronDown, UserPlus } from "lucide-react";
+import { DESIGNER_STATUS_LABEL, type DesignerStatus } from "@/lib/designer-api";
 import { useStaff, staffHasAnyRole } from "@/contexts/staff-context";
 import {
   fetchDesignCatalog,
@@ -15,8 +16,9 @@ import {
   type StaffDesigner,
 } from "@/lib/staff-api";
 
-// DCC Designer Hub admin (2026-11-30): invite designers, suspend or re-activate
-// them, and review the designs they submit. Approved designs appear in the
+// DCC Designer Hub admin (2026-11-30): invite designers, move applications
+// through the Level 1 steps (Approved opens Level 2), and review the designs
+// they submit. Approved designs appear in the
 // CLC Design Lab under the designer's studio name. Content Manager, like the
 // Design Lab (Super Administrator always has access).
 export default function DesignersAdminPage() {
@@ -51,8 +53,10 @@ export default function DesignersAdminPage() {
       <div>
         <h1 className="font-serif text-3xl tracking-tight text-cashmere-text">Designers</h1>
         <p className="mt-1 max-w-3xl text-cashmere-text-muted">
-          DCC Designer Hub. Invited designers sign in at <b>members.cashmerehouse.com/designer</b> with their email and a
-          one-time code, add their designs and submit them. Approved designs appear in the Design Lab.
+          DCC Designer Hub. Designers apply at <b>members.cashmerehouse.com/designer/apply</b>, or you invite them here.
+          They sign in at <b>members.cashmerehouse.com/designer</b> with their email and a one-time code. Move an
+          application through the steps with its status; <b>Approved</b> opens the Designer Workspace (Level 2), where
+          they add designs and submit them. Approved designs appear in the Design Lab.
         </p>
       </div>
 
@@ -71,15 +75,24 @@ export default function DesignersAdminPage() {
         )}
       </section>
 
+      {designers && designers.some(isApplication) && (
+        <section className="flex flex-col gap-3">
+          <h2 className="font-serif text-xl text-cashmere-text">Applications ({designers.filter(isApplication).length})</h2>
+          {designers.filter(isApplication).map((d) => (
+            <ApplicationCard key={d.id} designer={d} onChanged={load} />
+          ))}
+        </section>
+      )}
+
       <section className="flex flex-col gap-3">
         <h2 className="font-serif text-xl text-cashmere-text">All designers</h2>
         {designers === null && !error && <p className="text-cashmere-text-muted">Loading…</p>}
-        {designers?.length === 0 && (
+        {designers?.filter((d) => !isApplication(d)).length === 0 && (
           <p className="rounded-2xl border border-cashmere-border bg-white px-6 py-8 text-center text-sm text-cashmere-text-muted">
             No designers yet. Invite the first one above.
           </p>
         )}
-        {designers && designers.length > 0 && (
+        {designers && designers.some((d) => !isApplication(d)) && (
           <div className="overflow-hidden rounded-2xl border border-cashmere-border bg-white">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-sm">
@@ -92,7 +105,7 @@ export default function DesignersAdminPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-cashmere-border">
-                  {designers.map((d) => (
+                  {designers.filter((d) => !isApplication(d)).map((d) => (
                     <DesignerRow key={d.id} designer={d} onChanged={load} />
                   ))}
                 </tbody>
@@ -233,19 +246,107 @@ function ReviewCard({ design, onReviewed }: { design: StaffDesign; onReviewed: (
   );
 }
 
-function DesignerRow({ designer, onChanged }: { designer: StaffDesigner; onChanged: () => void }) {
-  const [busy, setBusy] = useState(false);
-  const suspended = designer.status === "SUSPENDED";
+// Still in Level 1 (being reviewed).
+const isApplication = (d: StaffDesigner) => !["ACTIVE", "DECLINED", "SUSPENDED"].includes(d.status);
 
-  async function toggle() {
+// In order: the Level 1 steps, approval, then the end states.
+const STATUS_OPTIONS: DesignerStatus[] = ["APPLIED", "IN_REVIEW", "MEETING", "ASSESSMENT", "AGREEMENT", "ACTIVE", "DECLINED", "SUSPENDED"];
+
+function StatusSelect({ designer, onChanged }: { designer: StaffDesigner; onChanged: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function change(status: DesignerStatus) {
     setBusy(true);
+    setError(null);
     try {
-      await updateDesigner(designer.id, { status: suspended ? "ACTIVE" : "SUSPENDED" });
+      await updateDesigner(designer.id, { status });
       onChanged();
+    } catch (err) {
+      setError((err as Error).message);
     } finally {
       setBusy(false);
     }
   }
+
+  return (
+    <>
+      <label htmlFor={`designer-status-${designer.id}`} className="sr-only">
+        Status for {designer.name}
+      </label>
+      <select
+        id={`designer-status-${designer.id}`}
+        value={designer.status}
+        disabled={busy}
+        onChange={(e) => change(e.target.value as DesignerStatus)}
+        className={`rounded-lg border border-cashmere-border bg-white px-2 py-1.5 text-sm disabled:opacity-60 ${
+          designer.status === "ACTIVE" ? "text-green-800" : ["DECLINED", "SUSPENDED"].includes(designer.status) ? "text-red-700" : "text-cashmere-text"
+        }`}
+      >
+        {STATUS_OPTIONS.map((s) => (
+          <option key={s} value={s}>
+            {DESIGNER_STATUS_LABEL[s]}
+          </option>
+        ))}
+      </select>
+      {error && <p role="alert" className="mt-1 text-xs text-red-700">{error}</p>}
+    </>
+  );
+}
+
+const APPLICATION_ROWS: { key: keyof StaffDesigner; label: string }[] = [
+  { key: "designFocus", label: "Designs" },
+  { key: "country", label: "Country" },
+  { key: "website", label: "Website / portfolio" },
+  { key: "instagram", label: "Instagram" },
+  { key: "bio", label: "About" },
+];
+
+function ApplicationCard({ designer, onChanged }: { designer: StaffDesigner; onChanged: () => void }) {
+  const [open, setOpen] = useState(false);
+  const filled = APPLICATION_ROWS.filter(({ key }) => designer[key]);
+  return (
+    <div className="rounded-2xl border border-cashmere-border bg-white">
+      <div className="flex flex-wrap items-start justify-between gap-3 px-5 py-4">
+        <div className="min-w-0">
+          <p className="font-medium text-cashmere-text">{designer.name}</p>
+          <p className="text-sm text-cashmere-text-muted">{[designer.studioName, designer.email].filter(Boolean).join(" · ")}</p>
+          <p className="mt-1 text-xs text-cashmere-text-muted">
+            Applied {new Date(designer.createdAt).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}
+          </p>
+        </div>
+        <div className="text-sm">
+          <StatusSelect designer={designer} onChanged={onChanged} />
+        </div>
+      </div>
+      {filled.length > 0 && (
+        <div className="border-t border-cashmere-border px-5 py-3">
+          <button
+            type="button"
+            onClick={() => setOpen((o) => !o)}
+            aria-expanded={open}
+            className="flex items-center gap-1.5 text-sm text-cashmere-accent-dark"
+          >
+            <ChevronDown size={16} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+            {open ? "Hide application" : "Show application"}
+          </button>
+          {open && (
+            <dl className="mt-3 grid grid-cols-1 gap-x-6 gap-y-2 text-sm sm:grid-cols-[10rem_1fr]">
+              {filled.map(({ key, label }) => (
+                <div key={key} className="contents">
+                  <dt className="text-cashmere-text-muted">{label}</dt>
+                  <dd className="whitespace-pre-line break-words text-cashmere-text">{designer[key]}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function DesignerRow({ designer, onChanged }: { designer: StaffDesigner; onChanged: () => void }) {
 
   return (
     <tr>
@@ -266,10 +367,7 @@ function DesignerRow({ designer, onChanged }: { designer: StaffDesigner; onChang
           : "Never"}
       </td>
       <td className="whitespace-nowrap px-5 py-4">
-        <span className={suspended ? "text-red-700" : "text-green-800"}>{suspended ? "Suspended" : "Active"}</span>
-        <button type="button" disabled={busy} onClick={toggle} className="ml-3 text-cashmere-accent-dark underline underline-offset-2 disabled:opacity-60">
-          {suspended ? "Re-activate" : "Suspend"}
-        </button>
+        <StatusSelect designer={designer} onChanged={onChanged} />
       </td>
     </tr>
   );

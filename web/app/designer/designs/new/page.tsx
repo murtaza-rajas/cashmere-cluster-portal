@@ -36,7 +36,7 @@ export default function NewDesignPage() {
   return (
     <div className="flex max-w-2xl flex-col gap-6">
       <div>
-        <Link href="/designer" className="text-sm text-cashmere-accent-dark underline underline-offset-2">
+        <Link href="/designer/designs" className="text-sm text-cashmere-accent-dark underline underline-offset-2">
           ← My designs
         </Link>
         <h1 className="mt-2 font-serif text-3xl tracking-tight text-cashmere-text">New design</h1>

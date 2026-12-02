@@ -1,6 +1,7 @@
 import { apiFetch } from "./api";
 import type { Member, MemberOrder, CollectionItem, WishlistItem } from "./api";
 import type { ProducerStatus } from "./producer-api";
+import type { DesignerStatus } from "./designer-api";
 
 // Separate from lib/api.ts's member-facing types/fetchers on purpose — staff
 // auth is a completely separate session (clc_staff_session cookie, different
@@ -863,7 +864,11 @@ export interface StaffDesigner {
   name: string;
   studioName: string | null;
   country: string | null;
-  status: "APPLIED" | "ACTIVE" | "SUSPENDED";
+  website: string | null;
+  instagram: string | null;
+  designFocus: string | null;
+  bio: string | null;
+  status: DesignerStatus;
   createdAt: string;
   lastSignInAt: string | null;
   designCount: number;

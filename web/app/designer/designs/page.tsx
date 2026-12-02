@@ -10,7 +10,7 @@ import { DesignReviewBadge } from "@/components/design-review-badge";
 
 // The designer's own designs, with their review status and — once published
 // in the CLC Design Lab — Club members' votes and saves.
-export default function DesignerHomePage() {
+export default function MyDesignsPage() {
   const designer = useDesigner();
   const [state, setState] = useState<
     { status: "loading" } | { status: "error"; message: string } | { status: "loaded"; designs: DesignerDesign[] }

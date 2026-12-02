@@ -16,6 +16,7 @@ export default function DesignerProfilePage() {
     country: designer.country ?? "",
     website: designer.website ?? "",
     instagram: designer.instagram ?? "",
+    designFocus: designer.designFocus ?? "",
   });
   const [status, setStatus] = useState<"idle" | "saving" | "saved">("idle");
   const [error, setError] = useState<string | null>(null);
@@ -45,6 +46,7 @@ export default function DesignerProfilePage() {
         <h1 className="font-serif text-3xl tracking-tight text-cashmere-text">Profile</h1>
         <p className="mt-1 text-cashmere-text-muted">
           Signed in as {designer.email}. Your studio name (or your name) is shown with your designs in the Design Lab.
+          {designer.status !== "ACTIVE" && " Your profile is part of your application, so keep it up to date while we review it."}
         </p>
       </div>
       <form onSubmit={save} className="grid grid-cols-1 gap-4 rounded-2xl border border-cashmere-border bg-white p-6 sm:grid-cols-2">
@@ -55,6 +57,17 @@ export default function DesignerProfilePage() {
         <label htmlFor="profile-studio" className="text-sm text-cashmere-text">
           Studio or brand name
           <input id="profile-studio" maxLength={120} value={form.studioName} onChange={set("studioName")} className={field} />
+        </label>
+        <label htmlFor="profile-focus" className="text-sm text-cashmere-text sm:col-span-2">
+          What you design
+          <input
+            id="profile-focus"
+            maxLength={300}
+            value={form.designFocus}
+            onChange={set("designFocus")}
+            placeholder="e.g. knitwear, outerwear, accessories"
+            className={field}
+          />
         </label>
         <label htmlFor="profile-bio" className="text-sm text-cashmere-text sm:col-span-2">
           About you
@@ -69,7 +82,7 @@ export default function DesignerProfilePage() {
           <input id="profile-instagram" maxLength={120} value={form.instagram} onChange={set("instagram")} placeholder="@yourstudio" className={field} />
         </label>
         <label htmlFor="profile-website" className="text-sm text-cashmere-text sm:col-span-2">
-          Website
+          Website or portfolio
           <input id="profile-website" maxLength={300} value={form.website} onChange={set("website")} placeholder="https://" className={field} />
         </label>
         {error && <p role="alert" className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700 sm:col-span-2">{error}</p>}

@@ -113,6 +113,7 @@ const nextConfig: NextConfig = {
       { source: "/producer-catalog/:path*", destination: `${apiOrigin}/producer-catalog/:path*` },
       { source: "/producer-portal/:path*", destination: `${apiOrigin}/producer-portal/:path*` },
       { source: "/producer-application", destination: `${apiOrigin}/producer-application` },
+      { source: "/designer-application", destination: `${apiOrigin}/designer-application` },
       // Cashmere Lovers Club Mongolia staff CRUD — no frontend page at
       // /mongolia-catalog, so a blanket rewrite here is safe.
       { source: "/mongolia-catalog/:path*", destination: `${apiOrigin}/mongolia-catalog/:path*` },

@@ -1,4 +1,5 @@
 import { apiFetch } from "./api";
+import type { ApplicationStep } from "@/components/application-steps";
 
 // DCC Designer Hub (2026-11-30): the signed-in designer's own account and
 // designs. Separate session from members and staff.
@@ -15,9 +16,39 @@ export interface Designer {
   country: string | null;
   website: string | null;
   instagram: string | null;
-  status: "APPLIED" | "ACTIVE" | "SUSPENDED";
+  designFocus: string | null;
+  status: DesignerStatus;
   createdAt: string;
 }
+
+export type DesignerStatus =
+  | "APPLIED"
+  | "IN_REVIEW"
+  | "MEETING"
+  | "ASSESSMENT"
+  | "AGREEMENT"
+  | "ACTIVE"
+  | "DECLINED"
+  | "SUSPENDED";
+
+// Level 1 steps in order. ACTIVE (approved) is the last one and opens Level 2.
+export const DESIGNER_STEPS: ApplicationStep<DesignerStatus>[] = [
+  { status: "APPLIED", label: "Submitted", description: "We have received your application." },
+  { status: "IN_REVIEW", label: "Initial review", description: "The DCC team is reviewing your application and portfolio." },
+  { status: "MEETING", label: "Meeting", description: "We'll meet to get to know you and your work." },
+  { status: "ASSESSMENT", label: "Assessment", description: "We assess your portfolio, design style and fit with DCC." },
+  { status: "AGREEMENT", label: "Agreement", description: "We agree the terms of the partnership." },
+  { status: "ACTIVE", label: "Approved", description: "You are a DCC designer and have access to the Designer Workspace." },
+];
+
+export const DESIGNER_STATUS_LABEL: Record<DesignerStatus, string> = {
+  ...(Object.fromEntries(DESIGNER_STEPS.map((s) => [s.status, s.label])) as Record<DesignerStatus, string>),
+  DECLINED: "Declined",
+  SUSPENDED: "Suspended",
+};
+
+/** Level 2 (the workspace) opens only once DCC Admin has approved the designer. */
+export const isApprovedDesigner = (d: Pick<Designer, "status">) => d.status === "ACTIVE";
 
 export interface DesignerDesign {
   id: string;
@@ -44,8 +75,14 @@ export interface DesignerDesignInput {
 }
 
 export type DesignerProfileInput = Partial<
-  Pick<Designer, "name" | "studioName" | "bio" | "country" | "website" | "instagram">
+  Pick<Designer, "name" | "studioName" | "bio" | "country" | "website" | "instagram" | "designFocus">
 >;
+
+export type DesignerApplicationInput = DesignerProfileInput & {
+  email: string;
+  name: string;
+  acceptPrivacy: boolean;
+};
 
 async function errorFrom(res: Response, fallback: string): Promise<Error> {
   const body = await res.json().catch(() => null);
@@ -79,6 +116,9 @@ export const signOutDesigner = () => send<void>("/auth/designer-email/logout", "
 
 export const updateDesignerProfile = (input: DesignerProfileInput) =>
   send<Designer>("/designer-portal/me", "PATCH", input);
+
+export const applyAsDesigner = (input: DesignerApplicationInput) =>
+  send<{ email: string; status: DesignerStatus }>("/designer-application", "POST", input);
 
 export const fetchMyDesigns = () => send<DesignerDesign[]>("/designer-portal/designs", "GET");
 export const createMyDesign = (input: DesignerDesignInput) =>

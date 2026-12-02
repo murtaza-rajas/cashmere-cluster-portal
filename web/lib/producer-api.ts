@@ -1,4 +1,5 @@
 import { apiFetch } from "./api";
+import type { ApplicationStep } from "@/components/application-steps";
 
 // DCC Producer Portal (2026-11-30): the signed-in producer's own account.
 // Separate session from members, staff and designers.
@@ -33,7 +34,7 @@ export type ProducerStatus =
   | "SUSPENDED";
 
 // Level 1 steps in order. ACTIVE (approved) is the last one and opens Level 2.
-export const PRODUCER_STEPS: { status: ProducerStatus; label: string; description: string }[] = [
+export const PRODUCER_STEPS: ApplicationStep<ProducerStatus>[] = [
   { status: "APPLIED", label: "Submitted", description: "We have received your application." },
   { status: "IN_REVIEW", label: "Initial review", description: "The DCC team is reviewing your application and documents." },
   { status: "MEETING", label: "Meeting", description: "We'll meet to get to know your company." },

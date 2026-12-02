@@ -52,7 +52,7 @@ export default function DesignEditorPage() {
   if (loadError) {
     return (
       <div className="flex flex-col gap-3">
-        <Link href="/designer" className="text-sm text-cashmere-accent-dark underline underline-offset-2">
+        <Link href="/designer/designs" className="text-sm text-cashmere-accent-dark underline underline-offset-2">
           ← My designs
         </Link>
         <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{loadError}</p>
@@ -107,7 +107,7 @@ export default function DesignEditorPage() {
     if (!window.confirm(`Delete "${design.title}"? This can't be undone.`)) return;
     void run("delete", async () => {
       await deleteMyDesign(design.id);
-      router.push("/designer");
+      router.push("/designer/designs");
     });
   };
 
@@ -116,7 +116,7 @@ export default function DesignEditorPage() {
   return (
     <div className="flex flex-col gap-6">
       <div>
-        <Link href="/designer" className="text-sm text-cashmere-accent-dark underline underline-offset-2">
+        <Link href="/designer/designs" className="text-sm text-cashmere-accent-dark underline underline-offset-2">
           ← My designs
         </Link>
         <div className="mt-2 flex flex-wrap items-center gap-3">
