@@ -21,8 +21,11 @@ import { Roles } from '../staff/decorators/roles.decorator';
 import { imageOnlyFileFilter } from '../common/image-upload.util';
 import { DesignImageSlot } from '../designs/designs.service';
 import { DesignersService } from './designers.service';
+import { clientIp } from '../common/client-ip';
 import { DesignerAuthGuard } from './guards/designer-auth.guard';
+import { DesignerApprovedGuard } from './guards/designer-approved.guard';
 import {
+  ApplyDesignerDto,
   DesignerDesignDto,
   InviteDesignerDto,
   UpdateDesignerDto,
@@ -85,16 +88,19 @@ export class DesignerPortalController {
   }
 
   @Get('designs')
+  @UseGuards(DesignerApprovedGuard)
   myDesigns(@Req() req: Request) {
     return this.designers.myDesigns(req.designer!.id);
   }
 
   @Post('designs')
+  @UseGuards(DesignerApprovedGuard)
   createDesign(@Body() dto: DesignerDesignDto, @Req() req: Request) {
     return this.designers.createDesign(req.designer!, dto);
   }
 
   @Patch('designs/:id')
+  @UseGuards(DesignerApprovedGuard)
   updateDesign(
     @Param('id') id: string,
     @Body() dto: DesignerDesignDto,
@@ -104,16 +110,19 @@ export class DesignerPortalController {
   }
 
   @Delete('designs/:id')
+  @UseGuards(DesignerApprovedGuard)
   deleteDesign(@Param('id') id: string, @Req() req: Request) {
     return this.designers.deleteDesign(req.designer!, id);
   }
 
   @Post('designs/:id/submit')
+  @UseGuards(DesignerApprovedGuard)
   submit(@Param('id') id: string, @Req() req: Request) {
     return this.designers.submitDesign(req.designer!, id);
   }
 
   @Post('designs/:id/image/:slot')
+  @UseGuards(DesignerApprovedGuard)
   @UseInterceptors(
     FileInterceptor('file', {
       storage: memoryStorage(),
@@ -132,11 +141,24 @@ export class DesignerPortalController {
   }
 
   @Delete('designs/:id/image/:slot')
+  @UseGuards(DesignerApprovedGuard)
   removeImage(
     @Param('id') id: string,
     @Param('slot') slot: string,
     @Req() req: Request,
   ) {
     return this.designers.removeImage(req.designer!, id, parseSlot(slot));
+  }
+}
+
+// Level 1: the public application form. No session — after applying, the
+// designer signs in with their email to follow and update the application.
+@Controller('designer-application')
+export class DesignerApplicationController {
+  constructor(private readonly designers: DesignersService) {}
+
+  @Post()
+  apply(@Body() dto: ApplyDesignerDto, @Req() req: Request) {
+    return this.designers.apply(dto, clientIp(req));
   }
 }

@@ -24,7 +24,7 @@ export class DesignerEmailLoginService {
 
   async requestCode(rawEmail: string, ipAddress: string | null): Promise<void> {
     const email = this.codes.normalize(rawEmail);
-    const designer = await this.findActive(email);
+    const designer = await this.findAllowed(email);
     await this.codes.issue({
       purpose: 'designer',
       email,
@@ -43,7 +43,7 @@ export class DesignerEmailLoginService {
   async verifyCode(rawEmail: string, rawCode: string): Promise<string> {
     const email = this.codes.normalize(rawEmail);
     const markUsed = await this.codes.check('designer', email, rawCode);
-    const designer = await this.findActive(email);
+    const designer = await this.findAllowed(email);
     if (!designer) throw new BadRequestException(INVALID_CODE);
 
     await markUsed();
@@ -56,11 +56,11 @@ export class DesignerEmailLoginService {
     return this.designerAuth.signSessionToken(designer.id);
   }
 
-  private findActive(email: string): Promise<Designer | null> {
+  private findAllowed(email: string): Promise<Designer | null> {
     return this.prisma.designer.findFirst({
       where: {
         email: { equals: email, mode: 'insensitive' },
-        status: 'ACTIVE',
+        status: { not: 'SUSPENDED' },
       },
     });
   }

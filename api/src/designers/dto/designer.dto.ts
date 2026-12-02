@@ -1,5 +1,7 @@
 import {
   ArrayMaxSize,
+  Equals,
+  IsBoolean,
   IsArray,
   IsEmail,
   IsEnum,
@@ -76,6 +78,28 @@ export class UpdateDesignerProfileDto {
   @IsString()
   @MaxLength(120)
   instagram?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(300)
+  designFocus?: string;
+}
+
+// Level 1: a designer applying through the public form. Same fields as the
+// profile; name, email and consent are required.
+export class ApplyDesignerDto extends UpdateDesignerProfileDto {
+  @IsEmail()
+  @MaxLength(254)
+  email: string;
+
+  @IsString()
+  @Matches(/\S/, { message: 'Please enter your name' })
+  @MaxLength(120)
+  declare name: string;
+
+  @IsBoolean()
+  @Equals(true, { message: 'Please accept the privacy policy' })
+  acceptPrivacy: boolean;
 }
 
 // A designer creating or editing one of their designs.

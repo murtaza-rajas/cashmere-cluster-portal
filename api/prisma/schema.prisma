@@ -777,12 +777,18 @@ model Story {
 // designs.service.ts's canVote(), not just hidden in the UI.
 // DCC Designer Hub (Phase 1, started 2026-11-30). A designer is a separate
 // kind of account from members and staff, with its own email-code sign-in.
-// APPLIED is for the public application form (later step); staff-invited
+// Level 1 (application) steps APPLIED → AGREEMENT, then ACTIVE = approved
+// by DCC Admin, which is what opens Level 2 (My designs). Staff-invited
 // designers start ACTIVE.
 enum DesignerStatus {
   APPLIED
   ACTIVE
   SUSPENDED
+  IN_REVIEW
+  MEETING
+  ASSESSMENT
+  AGREEMENT
+  DECLINED
 }
 
 model Designer {
@@ -795,6 +801,8 @@ model Designer {
   country    String?
   website    String?
   instagram  String?
+  // What they design, e.g. "knitwear, accessories" — part of the application.
+  designFocus String?
 
   status DesignerStatus @default(ACTIVE)
 

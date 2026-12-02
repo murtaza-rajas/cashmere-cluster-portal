@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ConflictException,
+  HttpException,
+  HttpStatus,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -9,6 +11,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditLogService } from '../audit-log/audit-log.service';
 import { DesignsService, DesignImageSlot } from '../designs/designs.service';
 import {
+  ApplyDesignerDto,
   DesignerDesignDto,
   InviteDesignerDto,
   UpdateDesignerDto,
@@ -21,6 +24,10 @@ const EDITABLE = ['DRAFT', 'CHANGES_REQUESTED'] as const;
 
 const emptyToNull = (value: string | undefined) =>
   value === undefined ? undefined : value.trim() || null;
+
+// Per IP, so the public form can't be used to flood the Admin with
+// applications.
+const MAX_APPLICATIONS_PER_IP_PER_HOUR = 5;
 
 @Injectable()
 export class DesignersService {
@@ -110,20 +117,69 @@ export class DesignersService {
     return updated;
   }
 
+  // ---- Level 1: public application ----
+
+  async apply(dto: ApplyDesignerDto, ipAddress: string | null) {
+    const email = dto.email.trim().toLowerCase();
+    if (ipAddress) {
+      const recent = await this.prisma.auditLog.count({
+        where: {
+          action: 'designer.applied',
+          createdAt: { gt: new Date(Date.now() - 60 * 60 * 1000) },
+          metadata: { path: ['ip'], equals: ipAddress },
+        },
+      });
+      if (recent >= MAX_APPLICATIONS_PER_IP_PER_HOUR) {
+        throw new HttpException(
+          'Too many applications from this connection. Please try again later.',
+          HttpStatus.TOO_MANY_REQUESTS,
+        );
+      }
+    }
+    const existing = await this.prisma.designer.findUnique({
+      where: { email },
+    });
+    if (existing) {
+      throw new ConflictException(
+        'An application with this email already exists. Sign in to the Designer Hub to see or update it.',
+      );
+    }
+    const designer = await this.prisma.designer.create({
+      data: {
+        ...this.profileData(dto),
+        email,
+        name: dto.name.trim(),
+        status: 'APPLIED',
+      },
+    });
+    await this.auditLog.log({
+      action: 'designer.applied',
+      targetType: 'Designer',
+      targetId: designer.id,
+      metadata: { email, name: designer.name, ip: ipAddress },
+    });
+    return { email: designer.email, status: designer.status };
+  }
+
   // ---- The designer's own Designer Hub ----
 
   updateProfile(designer: Designer, dto: UpdateDesignerProfileDto) {
     return this.prisma.designer.update({
       where: { id: designer.id },
-      data: {
-        name: dto.name?.trim(),
-        studioName: emptyToNull(dto.studioName),
-        bio: emptyToNull(dto.bio),
-        country: emptyToNull(dto.country),
-        website: emptyToNull(dto.website),
-        instagram: emptyToNull(dto.instagram),
-      },
+      data: this.profileData(dto),
     });
+  }
+
+  private profileData(dto: UpdateDesignerProfileDto) {
+    return {
+      name: dto.name?.trim(),
+      studioName: emptyToNull(dto.studioName),
+      bio: emptyToNull(dto.bio),
+      country: emptyToNull(dto.country),
+      website: emptyToNull(dto.website),
+      instagram: emptyToNull(dto.instagram),
+      designFocus: emptyToNull(dto.designFocus),
+    };
   }
 
   // The designer's designs, with Club members' feedback (votes, saves).

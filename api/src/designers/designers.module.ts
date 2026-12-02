@@ -9,6 +9,7 @@ import { DesignerAuthGuard } from './guards/designer-auth.guard';
 import { DesignerEmailLoginService } from './designer-email-login.service';
 import { DesignerEmailLoginController } from './designer-email-login.controller';
 import {
+  DesignerApplicationController,
   DesignerCatalogController,
   DesignerPortalController,
 } from './designers.controller';
@@ -21,6 +22,7 @@ import {
     DesignerCatalogController,
     DesignerPortalController,
     DesignerEmailLoginController,
+    DesignerApplicationController,
   ],
   providers: [
     DesignersService,

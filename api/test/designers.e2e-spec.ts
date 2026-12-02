@@ -17,6 +17,10 @@ describe('Designer Hub (e2e)', () => {
   const sent: { to: string; text: string }[] = [];
   let ipCounter = 0;
   const ip = () => `192.0.2.${(ipCounter += 1) % 250}, 10.0.0.1`;
+  // Applications are limited per IP and the audit log keeps them, so each
+  // run uses fresh addresses.
+  const freshIp = () =>
+    `198.19.${Math.floor(Math.random() * 256)}.${Math.floor(Math.random() * 256)}`;
   const image = join(__dirname, 'fixtures', 'test-image.jpg');
 
   beforeAll(async () => {
@@ -321,5 +325,129 @@ describe('Designer Hub (e2e)', () => {
       .set('Cookie', cm)
       .send({ decision: 'APPROVE' })
       .expect(400);
+  });
+
+  it('Level 1: a designer applies, follows it signed in, and only gets My designs once approved', async () => {
+    const email = uniqueEmail('apply');
+    const applyIp = freshIp();
+    await request(server())
+      .post('/designer-application')
+      .set('X-Forwarded-For', applyIp)
+      .send({ email, name: 'Applicant', acceptPrivacy: false })
+      .expect(400);
+    await request(server())
+      .post('/designer-application')
+      .set('X-Forwarded-For', applyIp)
+      .send({ email, name: 'Applicant', acceptPrivacy: true, status: 'ACTIVE' })
+      .expect(400);
+    const applied = await request(server())
+      .post('/designer-application')
+      .set('X-Forwarded-For', applyIp)
+      .send({
+        email,
+        name: 'Applicant',
+        designFocus: 'Knitwear',
+        website: 'https://example.com/portfolio',
+        acceptPrivacy: true,
+      })
+      .expect(201);
+    expect(applied.body).toEqual({ email, status: 'APPLIED' });
+    await request(server())
+      .post('/designer-application')
+      .set('X-Forwarded-For', applyIp)
+      .send({ email, name: 'Again', acceptPrivacy: true })
+      .expect(409);
+
+    await request(server())
+      .post('/auth/designer-email/request')
+      .set('X-Forwarded-For', ip())
+      .send({ email })
+      .expect(202);
+    const ok = await request(server())
+      .post('/auth/designer-email/verify')
+      .send({ email, code: lastCodeFor(email) })
+      .expect(200);
+    const cookie = (ok.headers['set-cookie'] as unknown as string[])
+      .find((c) => c.startsWith('dcc_designer_session='))!
+      .split(';')[0];
+
+    // Level 1: can see and update the application…
+    const me = await request(server())
+      .patch('/designer-portal/me')
+      .set('Cookie', cookie)
+      .send({ bio: 'I design knitwear.' })
+      .expect(200);
+    expect(me.body).toMatchObject({
+      status: 'APPLIED',
+      designFocus: 'Knitwear',
+      bio: 'I design knitwear.',
+    });
+    // …but not the workspace.
+    await request(server())
+      .get('/designer-portal/designs')
+      .set('Cookie', cookie)
+      .expect(403);
+    await request(server())
+      .post('/designer-portal/designs')
+      .set('Cookie', cookie)
+      .send({ title: 'Too early' })
+      .expect(403);
+
+    const cm = await staffCookieFor('Content Manager');
+    for (const status of ['IN_REVIEW', 'AGREEMENT']) {
+      await request(server())
+        .patch(`/designer-catalog/${me.body.id}`)
+        .set('Cookie', cm)
+        .send({ status })
+        .expect(200);
+    }
+    await request(server())
+      .get('/designer-portal/designs')
+      .set('Cookie', cookie)
+      .expect(403);
+    await request(server())
+      .patch(`/designer-catalog/${me.body.id}`)
+      .set('Cookie', cm)
+      .send({ status: 'ACTIVE' })
+      .expect(200);
+    await request(server())
+      .get('/designer-portal/designs')
+      .set('Cookie', cookie)
+      .expect(200);
+
+    // Declined: can still sign in to see it, but no workspace.
+    await request(server())
+      .patch(`/designer-catalog/${me.body.id}`)
+      .set('Cookie', cm)
+      .send({ status: 'DECLINED' })
+      .expect(200);
+    await request(server())
+      .get('/designer-portal/me')
+      .set('Cookie', cookie)
+      .expect(200);
+    await request(server())
+      .get('/designer-portal/designs')
+      .set('Cookie', cookie)
+      .expect(403);
+  });
+
+  it('limits designer applications per connection', async () => {
+    const applyIp = freshIp();
+    for (let i = 0; i < 5; i += 1) {
+      await request(server())
+        .post('/designer-application')
+        .set('X-Forwarded-For', applyIp)
+        .send({
+          email: uniqueEmail(`flood${i}`),
+          name: 'Flood',
+          acceptPrivacy: true,
+        })
+        .expect(201);
+    }
+    await request(server())
+      .post('/designer-application')
+      .set('X-Forwarded-For', applyIp)
+      .send({ email: uniqueEmail('flood'), name: 'Flood', acceptPrivacy: true })
+      .expect(429);
   });
 });
