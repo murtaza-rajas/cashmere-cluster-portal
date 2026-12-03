@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import { Heart, Plus, ThumbsUp } from "lucide-react";
+import { Heart, MessageSquare, Plus, ThumbsUp } from "lucide-react";
 import { useDesigner } from "@/contexts/designer-context";
 import { fetchMyDesigns, type DesignerDesign } from "@/lib/designer-api";
 import { DesignReviewBadge } from "@/components/design-review-badge";
@@ -78,6 +78,9 @@ export default function MyDesignsPage() {
                       </span>
                       <span className="flex items-center gap-1.5">
                         <Heart size={14} /> {d.favoriteCount} saved
+                      </span>
+                      <span className="flex items-center gap-1.5">
+                        <MessageSquare size={14} /> {d.feedbackCount}
                       </span>
                     </p>
                   )}

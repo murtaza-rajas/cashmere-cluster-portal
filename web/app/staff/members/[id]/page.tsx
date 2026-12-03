@@ -148,6 +148,27 @@ export default function StaffMemberDetailPage() {
               </ul>
             )}
           </section>
+
+          <section className="rounded-2xl border border-cashmere-border bg-white p-6">
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-cashmere-text-muted">
+              Design Lab feedback ({state.detail.designFeedback?.length ?? 0})
+            </h2>
+            {!state.detail.designFeedback?.length ? (
+              <p className="mt-2 text-sm text-cashmere-text-muted">None.</p>
+            ) : (
+              <ul className="mt-3 flex flex-col gap-3 text-sm text-cashmere-text">
+                {state.detail.designFeedback.map((f) => (
+                  <li key={f.id}>
+                    <p className="whitespace-pre-line break-words">{f.body}</p>
+                    <p className="mt-0.5 text-xs text-cashmere-text-muted">
+                      {f.design.title} · {new Date(f.createdAt).toLocaleDateString("en-GB")}
+                      {f.hiddenAt ? " · hidden from the designer" : ""}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
         </>
       )}
     </div>

@@ -66,6 +66,15 @@ export interface DesignerDesign {
   // Club members' feedback once published in the Design Lab.
   voteCount: number;
   favoriteCount: number;
+  feedbackCount: number;
+}
+
+// Founding Members' written feedback. Anonymous by design (GDPR): the API
+// returns only the text and date, never who wrote it.
+export interface DesignerFeedback {
+  id: string;
+  body: string;
+  createdAt: string;
 }
 
 export interface DesignerDesignInput {
@@ -125,6 +134,8 @@ export const createMyDesign = (input: DesignerDesignInput) =>
   send<DesignerDesign>("/designer-portal/designs", "POST", input);
 export const updateMyDesign = (id: string, input: DesignerDesignInput) =>
   send<DesignerDesign>(`/designer-portal/designs/${id}`, "PATCH", input);
+export const fetchMyDesignFeedback = (id: string) =>
+  send<DesignerFeedback[]>(`/designer-portal/designs/${id}/feedback`, "GET");
 export const deleteMyDesign = (id: string) => send<void>(`/designer-portal/designs/${id}`, "DELETE");
 export const submitMyDesign = (id: string) => send<DesignerDesign>(`/designer-portal/designs/${id}/submit`, "POST");
 export const removeMyDesignImage = (id: string, slot: DesignerImageSlot) =>

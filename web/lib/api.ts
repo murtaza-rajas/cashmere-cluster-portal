@@ -327,7 +327,19 @@ export interface MemberDesign {
   isFavorited: boolean;
   isVoted: boolean;
   canVote: boolean;
+  // Written feedback is Founding-only (server decides). myFeedback is only
+  // this member's own — never anyone else's.
+  canGiveFeedback: boolean;
+  myFeedback: DesignFeedback[];
 }
+
+export interface DesignFeedback {
+  id: string;
+  body: string;
+  createdAt: string;
+}
+
+export const MAX_FEEDBACK_LENGTH = 1000;
 
 export async function fetchMyDesigns(): Promise<MemberDesign[]> {
   const res = await apiFetch("/members/me/designs");
@@ -353,6 +365,27 @@ export async function voteDesign(id: string): Promise<void> {
 export async function unvoteDesign(id: string): Promise<void> {
   const res = await apiFetch(`/members/me/designs/${id}/vote`, { method: "DELETE" });
   if (!res.ok) throw new Error(`Unexpected response removing vote: ${res.status}`);
+}
+
+export async function giveDesignFeedback(id: string, body: string): Promise<DesignFeedback> {
+  const res = await apiFetch(`/members/me/designs/${id}/feedback`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ body }),
+  });
+  if (!res.ok) {
+    const data = await res.json().catch(() => null);
+    const message = Array.isArray(data?.message) ? data.message[0] : data?.message;
+    throw new Error(
+      res.status === 400 ? "Please write between 2 and 1,000 characters." : message || `Could not send feedback (${res.status})`,
+    );
+  }
+  return res.json();
+}
+
+export async function deleteDesignFeedback(designId: string, feedbackId: string): Promise<void> {
+  const res = await apiFetch(`/members/me/designs/${designId}/feedback/${feedbackId}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`Could not delete feedback (${res.status})`);
 }
 
 export async function fetchWishlist(): Promise<WishlistItem[]> {

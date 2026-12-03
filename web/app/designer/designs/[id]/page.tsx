@@ -4,15 +4,17 @@ import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
 import { useParams, useRouter } from "next/navigation";
-import { Heart, ThumbsUp, Trash2, Upload } from "lucide-react";
+import { Heart, MessageSquare, ThumbsUp, Trash2, Upload } from "lucide-react";
 import {
   deleteMyDesign,
+  fetchMyDesignFeedback,
   fetchMyDesigns,
   removeMyDesignImage,
   submitMyDesign,
   updateMyDesign,
   uploadMyDesignImage,
   type DesignerDesign,
+  type DesignerFeedback,
   type DesignerImageSlot,
 } from "@/lib/designer-api";
 import { DesignReviewBadge } from "@/components/design-review-badge";
@@ -78,7 +80,7 @@ export default function DesignEditorPage() {
 
   // Keeps the vote/save counts, which only the list endpoint returns.
   const merge = (updated: DesignerDesign) =>
-    setDesign((prev) => (prev ? { ...prev, ...updated, voteCount: prev.voteCount, favoriteCount: prev.favoriteCount } : updated));
+    setDesign((prev) => (prev ? { ...prev, ...updated, voteCount: prev.voteCount, favoriteCount: prev.favoriteCount, feedbackCount: prev.feedbackCount } : updated));
 
   const saveDetails = async () =>
     merge(
@@ -131,6 +133,7 @@ export default function DesignEditorPage() {
             <span>Published in the Design Lab.</span>
             <span className="flex items-center gap-1.5"><ThumbsUp size={14} /> {design.voteCount} {design.voteCount === 1 ? "vote" : "votes"}</span>
             <span className="flex items-center gap-1.5"><Heart size={14} /> {design.favoriteCount} saved</span>
+            <span className="flex items-center gap-1.5"><MessageSquare size={14} /> {design.feedbackCount} feedback</span>
           </p>
         )}
       </div>
@@ -141,6 +144,8 @@ export default function DesignEditorPage() {
           <p className="mt-1 whitespace-pre-line">{design.reviewNote}</p>
         </div>
       )}
+
+      {design.reviewStatus === "APPROVED" && <MemberFeedback designId={design.id} />}
 
       <section className="rounded-2xl border border-cashmere-border bg-white p-6">
         <h2 className="font-serif text-xl text-cashmere-text">Photos</h2>
@@ -269,5 +274,48 @@ function ImageSlot({
         </div>
       )}
     </div>
+  );
+}
+
+const feedbackDate = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
+
+// Written feedback from Founding Members. Shown without any member details:
+// the API never sends who wrote it.
+function MemberFeedback({ designId }: { designId: string }) {
+  const [items, setItems] = useState<DesignerFeedback[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+
+  useEffect(() => {
+    fetchMyDesignFeedback(designId)
+      .then(setItems)
+      .catch((err: Error) => setError(err.message));
+  }, [designId]);
+
+  return (
+    <section className="flex flex-col gap-3 rounded-2xl border border-cashmere-border bg-white p-6">
+      <div>
+        <h2 className="font-serif text-xl text-cashmere-text">Member feedback</h2>
+        <p className="mt-0.5 text-sm text-cashmere-text-muted">
+          Written by Founding Members in the Design Lab. Feedback is anonymous and only you and DCC can read it.
+        </p>
+      </div>
+      {error && <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">{error}</p>}
+      {!items && !error && <p className="text-sm text-cashmere-text-muted">Loading feedback…</p>}
+      {items && items.length === 0 && (
+        <p className="rounded-xl bg-cashmere-sidebar/60 px-4 py-3 text-sm text-cashmere-text-muted">
+          No feedback yet. It appears here as soon as members write it.
+        </p>
+      )}
+      {items && items.length > 0 && (
+        <ul className="flex flex-col gap-2">
+          {items.map((f) => (
+            <li key={f.id} className="rounded-xl bg-cashmere-sidebar/60 px-4 py-3">
+              <p className="whitespace-pre-line break-words text-sm text-cashmere-text">{f.body}</p>
+              <p className="mt-1 text-xs text-cashmere-text-muted">Founding Member · {feedbackDate.format(new Date(f.createdAt))}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
   );
 }

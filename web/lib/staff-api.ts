@@ -51,6 +51,14 @@ export interface MemberDetail {
   orders: MemberOrder[];
   collection: CollectionItem[];
   wishlist: WishlistItem[];
+  // Design Lab feedback the member wrote (part of their data for access requests).
+  designFeedback?: {
+    id: string;
+    body: string;
+    hiddenAt: string | null;
+    createdAt: string;
+    design: { id: string; title: string };
+  }[];
 }
 
 // Full staff-facing shape of a Benefit row — includes tiers/active/sortOrder,
@@ -772,6 +780,37 @@ export interface StaffDesign {
   reviewStatus: "DRAFT" | "SUBMITTED" | "CHANGES_REQUESTED" | "APPROVED";
   reviewNote: string | null;
   submittedAt: string | null;
+  _count: { feedback: number };
+}
+
+// Founding Members' written feedback — Admin sees who wrote it; the
+// designer never does.
+export interface StaffDesignFeedback {
+  id: string;
+  body: string;
+  hiddenAt: string | null;
+  createdAt: string;
+  member: { id: string; firstName: string | null; lastName: string | null; email: string };
+}
+
+export async function fetchDesignFeedback(designId: string): Promise<StaffDesignFeedback[]> {
+  const res = await apiFetch(`/design-catalog/${designId}/feedback`);
+  if (!res.ok) throw new Error(`Unexpected response fetching feedback: ${res.status}`);
+  return res.json();
+}
+
+export async function setDesignFeedbackHidden(id: string, hidden: boolean): Promise<void> {
+  const res = await apiFetch(`/design-catalog/feedback/${id}`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ hidden }),
+  });
+  if (!res.ok) throw new Error(`Unexpected response updating feedback: ${res.status}`);
+}
+
+export async function deleteDesignFeedback(id: string): Promise<void> {
+  const res = await apiFetch(`/design-catalog/feedback/${id}`, { method: "DELETE" });
+  if (!res.ok) throw new Error(`Unexpected response deleting feedback: ${res.status}`);
 }
 
 export interface DesignInput {

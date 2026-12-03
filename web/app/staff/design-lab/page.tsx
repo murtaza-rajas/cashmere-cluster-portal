@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import Image from "next/image";
-import { Plus, Pencil, Trash2, Upload } from "lucide-react";
+import { ChevronDown, Eye, EyeOff, MessageSquare, Plus, Pencil, Trash2, Upload } from "lucide-react";
 import { useStaff, staffHasAnyRole } from "@/contexts/staff-context";
 import {
   fetchDesignCatalog,
@@ -12,7 +12,11 @@ import {
   deleteDesign,
   uploadDesignImage,
   deleteDesignImage,
+  fetchDesignFeedback,
+  setDesignFeedbackHidden,
+  deleteDesignFeedback,
   StaffDesign,
+  StaffDesignFeedback,
   DesignInput,
   DesignStatus,
   DesignImageSlot,
@@ -395,9 +399,124 @@ export default function DesignLabAdminPage() {
                   );
                 })}
               </div>
+
+              <DesignFeedbackPanel designId={row.id} count={row._count?.feedback ?? 0} />
             </div>
           ))}
         </section>
+      )}
+    </div>
+  );
+}
+
+const feedbackDate = new Intl.DateTimeFormat("en-GB", {
+  day: "numeric",
+  month: "short",
+  year: "numeric",
+  hour: "2-digit",
+  minute: "2-digit",
+});
+
+// Members' written feedback on one design. Admin sees the member; the
+// designer sees the same text anonymously. Hidden feedback stays here but
+// disappears from the designer's view.
+function DesignFeedbackPanel({ designId, count }: { designId: string; count: number }) {
+  const [open, setOpen] = useState(false);
+  const [items, setItems] = useState<StaffDesignFeedback[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
+
+  function load() {
+    fetchDesignFeedback(designId)
+      .then(setItems)
+      .catch((err: Error) => setError(err.message));
+  }
+
+  function toggle() {
+    if (!open && !items) load();
+    setOpen((o) => !o);
+  }
+
+  async function act(id: string, action: () => Promise<void>) {
+    setBusyId(id);
+    setError(null);
+    try {
+      await action();
+      load();
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const total = items ? items.length : count;
+
+  return (
+    <div className="border-t border-cashmere-border pt-3">
+      <button
+        type="button"
+        onClick={toggle}
+        aria-expanded={open}
+        className="flex items-center gap-1.5 text-sm font-medium text-cashmere-text hover:text-cashmere-accent-dark"
+      >
+        <MessageSquare size={14} strokeWidth={2} />
+        Member feedback ({total})
+        <ChevronDown size={14} className={`transition-transform ${open ? "rotate-180" : ""}`} />
+      </button>
+
+      {open && (
+        <div className="mt-3 flex flex-col gap-2">
+          {error && <p className="rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>}
+          {!items && !error && <p className="text-sm text-cashmere-text-muted">Loading…</p>}
+          {items && items.length === 0 && (
+            <p className="text-sm text-cashmere-text-muted">No feedback on this design yet.</p>
+          )}
+          {items?.map((f) => {
+            const name = [f.member.firstName, f.member.lastName].filter(Boolean).join(" ") || f.member.email;
+            return (
+              <div
+                key={f.id}
+                className={`flex flex-col gap-2 rounded-xl px-4 py-3 sm:flex-row sm:items-start ${
+                  f.hiddenAt ? "border border-dashed border-cashmere-border bg-white opacity-70" : "bg-cashmere-sidebar/60"
+                }`}
+              >
+                <div className="min-w-0 flex-1">
+                  <p className="whitespace-pre-line break-words text-sm text-cashmere-text">{f.body}</p>
+                  <p className="mt-1 text-xs text-cashmere-text-muted">
+                    <span className="font-medium text-cashmere-text">{name}</span>{" "}
+                    · {feedbackDate.format(new Date(f.createdAt))}
+                    {f.hiddenAt && <span className="ml-1 font-medium text-red-700">· Hidden from the designer</span>}
+                  </p>
+                </div>
+                <div className="flex shrink-0 gap-3 text-xs font-medium">
+                  <button
+                    type="button"
+                    disabled={busyId === f.id}
+                    onClick={() => act(f.id, () => setDesignFeedbackHidden(f.id, !f.hiddenAt))}
+                    className="flex items-center gap-1 text-cashmere-text-muted hover:text-cashmere-text disabled:opacity-60"
+                  >
+                    {f.hiddenAt ? <Eye size={13} /> : <EyeOff size={13} />}
+                    {f.hiddenAt ? "Show to designer" : "Hide from designer"}
+                  </button>
+                  <button
+                    type="button"
+                    disabled={busyId === f.id}
+                    onClick={() => {
+                      if (window.confirm("Delete this feedback permanently?")) {
+                        act(f.id, () => deleteDesignFeedback(f.id));
+                      }
+                    }}
+                    className="flex items-center gap-1 text-cashmere-text-muted hover:text-red-600 disabled:opacity-60"
+                  >
+                    <Trash2 size={13} />
+                    Delete
+                  </button>
+                </div>
+              </div>
+            );
+          })}
+        </div>
       )}
     </div>
   );

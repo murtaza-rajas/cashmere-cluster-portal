@@ -2,8 +2,9 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { Heart, BarChart3, Palette, Sparkles } from "lucide-react";
+import { Heart, BarChart3, Palette, Sparkles, MessageSquare } from "lucide-react";
 import { RequireAccess } from "@/components/require-access";
+import { DesignFeedbackDialog } from "@/components/design-feedback-dialog";
 import {
   fetchMyDesigns,
   favoriteDesign,
@@ -42,6 +43,7 @@ export default function DesignLabPage() {
   >({ status: "loading" });
   const [tab, setTab] = useState<Tab>("CURRENT");
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [feedbackFor, setFeedbackFor] = useState<MemberDesign | null>(null);
 
   function load() {
     fetchMyDesigns()
@@ -112,7 +114,7 @@ export default function DesignLabPage() {
           <h1 className="mt-1 font-serif text-3xl tracking-tight text-cashmere-text">Help shape what we make next</h1>
           <p className="mt-1 text-cashmere-text-muted">
             Explore designs currently in development. Save your favourites, and if you&apos;re a Founding Member,
-            vote for what you&apos;d like to see go into production.
+            vote for what you&apos;d like to see go into production and give the designers your feedback.
           </p>
         </div>
 
@@ -247,6 +249,19 @@ export default function DesignLabPage() {
                         </span>
                       )}
                     </div>
+                    {design.canGiveFeedback && (
+                      <button
+                        type="button"
+                        onClick={() => setFeedbackFor(design)}
+                        className="-mt-1 flex items-center justify-center gap-1.5 text-xs font-medium text-cashmere-accent-dark hover:underline"
+                      >
+                        <MessageSquare size={13} strokeWidth={2} />
+                        Give feedback
+                        {design.myFeedback.length > 0 && (
+                          <span className="text-cashmere-text-muted">· {design.myFeedback.length} sent</span>
+                        )}
+                      </button>
+                    )}
                   </div>
                 ))}
               </div>
@@ -254,6 +269,9 @@ export default function DesignLabPage() {
           </>
         )}
       </div>
+      {feedbackFor && (
+        <DesignFeedbackDialog design={feedbackFor} onClose={() => setFeedbackFor(null)} onChanged={load} />
+      )}
     </RequireAccess>
   );
 }
