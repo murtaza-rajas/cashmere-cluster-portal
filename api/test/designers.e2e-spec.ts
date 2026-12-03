@@ -450,4 +450,207 @@ describe('Designer Hub (e2e)', () => {
       .send({ email: uniqueEmail('flood'), name: 'Flood', acceptPrivacy: true })
       .expect(429);
   });
+  it('Give Feedback: Founding only, designer sees it without the member, Admin sees and moderates it, deleted with the member', async () => {
+    const cm = await staffCookieFor('Content Manager');
+    const designer = await inviteAndSignIn(cm, 'feedback');
+    const other = await inviteAndSignIn(cm, 'feedback-other');
+    const design = await prisma.design.create({
+      data: {
+        title: 'Feedback Test Cardigan',
+        designerId: designer.id,
+        reviewStatus: 'APPROVED',
+        active: true,
+      },
+    });
+    const draft = await prisma.design.create({
+      data: {
+        title: 'Feedback Test Draft',
+        designerId: designer.id,
+        reviewStatus: 'DRAFT',
+        active: false,
+      },
+    });
+
+    const newMember = async (tier: 'FOUNDING' | 'ANNUAL') => {
+      const member = await prisma.member.create({
+        data: {
+          shopifyCustomerId: `designer-e2e-fb-${Date.now()}-${Math.random()}`,
+          email: uniqueEmail('fb-member'),
+          firstName: 'Fictional',
+          lastName: 'Member',
+          membershipTier: tier,
+        },
+      });
+      const token = jwt.sign({ sub: member.id }, process.env.JWT_SECRET!, {
+        expiresIn: '1h',
+      });
+      return { member, cookie: `clc_session=${token}` };
+    };
+    const founding = await newMember('FOUNDING');
+    const founding2 = await newMember('FOUNDING');
+    const annual = await newMember('ANNUAL');
+    const url = `/members/me/designs/${design.id}/feedback`;
+
+    // Founding only, a visible design only, and real text.
+    await request(server()).post(url).send({ body: 'Hi' }).expect(401);
+    await request(server())
+      .post(url)
+      .set('Cookie', annual.cookie)
+      .send({ body: 'Lovely colour.' })
+      .expect(403);
+    await request(server())
+      .post(`/members/me/designs/${draft.id}/feedback`)
+      .set('Cookie', founding.cookie)
+      .send({ body: 'Lovely colour.' })
+      .expect(404);
+    await request(server())
+      .post(url)
+      .set('Cookie', founding.cookie)
+      .send({ body: '' })
+      .expect(400);
+    await request(server())
+      .post(url)
+      .set('Cookie', founding.cookie)
+      .send({ body: 'x'.repeat(1001) })
+      .expect(400);
+    const given = await request(server())
+      .post(url)
+      .set('Cookie', founding.cookie)
+      .send({ body: '  Would love this in a longer length.  ' })
+      .expect(201);
+    expect(given.body.body).toBe('Would love this in a longer length.');
+
+    // A member sees only their own feedback.
+    const mine = await request(server())
+      .get('/members/me/designs')
+      .set('Cookie', founding.cookie)
+      .expect(200);
+    const mineCard = mine.body.find((d: { id: string }) => d.id === design.id);
+    expect(mineCard.canGiveFeedback).toBe(true);
+    expect(mineCard.myFeedback).toHaveLength(1);
+    const theirs = await request(server())
+      .get('/members/me/designs')
+      .set('Cookie', founding2.cookie)
+      .expect(200);
+    expect(
+      theirs.body.find((d: { id: string }) => d.id === design.id).myFeedback,
+    ).toHaveLength(0);
+    const annualView = await request(server())
+      .get('/members/me/designs')
+      .set('Cookie', annual.cookie)
+      .expect(200);
+    expect(
+      annualView.body.find((d: { id: string }) => d.id === design.id)
+        .canGiveFeedback,
+    ).toBe(false);
+
+    // The designer sees the text and date only — nothing about the member.
+    const seen = await request(server())
+      .get(`/designer-portal/designs/${design.id}/feedback`)
+      .set('Cookie', designer.cookie)
+      .expect(200);
+    expect(seen.body).toHaveLength(1);
+    expect(Object.keys(seen.body[0]).sort()).toEqual([
+      'body',
+      'createdAt',
+      'id',
+    ]);
+    expect(JSON.stringify(seen.body)).not.toContain(founding.member.email);
+    const list = await request(server())
+      .get('/designer-portal/designs')
+      .set('Cookie', designer.cookie)
+      .expect(200);
+    expect(
+      list.body.find((d: { id: string }) => d.id === design.id).feedbackCount,
+    ).toBe(1);
+    await request(server())
+      .get(`/designer-portal/designs/${design.id}/feedback`)
+      .set('Cookie', other.cookie)
+      .expect(404);
+
+    // DCC Admin (Content Manager) sees who wrote it; other roles can't.
+    await request(server())
+      .get(`/design-catalog/${design.id}/feedback`)
+      .set('Cookie', await staffCookieFor('Event Manager'))
+      .expect(403);
+    const admin = await request(server())
+      .get(`/design-catalog/${design.id}/feedback`)
+      .set('Cookie', cm)
+      .expect(200);
+    expect(admin.body[0].member.email).toBe(founding.member.email);
+
+    // Hiding removes it from the designer's view; showing brings it back.
+    const fid = given.body.id as string;
+    await request(server())
+      .patch(`/design-catalog/feedback/${fid}`)
+      .set('Cookie', cm)
+      .send({ hidden: true })
+      .expect(200);
+    const hidden = await request(server())
+      .get(`/designer-portal/designs/${design.id}/feedback`)
+      .set('Cookie', designer.cookie)
+      .expect(200);
+    expect(hidden.body).toHaveLength(0);
+    await request(server())
+      .patch(`/design-catalog/feedback/${fid}`)
+      .set('Cookie', cm)
+      .send({ hidden: false })
+      .expect(200);
+
+    // A member can delete only their own feedback.
+    await request(server())
+      .delete(`${url}/${fid}`)
+      .set('Cookie', founding2.cookie)
+      .expect(404);
+    await request(server())
+      .delete(`${url}/${fid}`)
+      .set('Cookie', founding.cookie)
+      .expect(200);
+    expect(await prisma.designFeedback.count({ where: { id: fid } })).toBe(0);
+
+    // Admin can delete feedback.
+    const second = await request(server())
+      .post(url)
+      .set('Cookie', founding2.cookie)
+      .send({ body: 'Beautiful texture.' })
+      .expect(201);
+    await request(server())
+      .delete(`/design-catalog/feedback/${second.body.id}`)
+      .set('Cookie', cm)
+      .expect(200);
+
+    // Deleting the member deletes their feedback (GDPR).
+    await request(server())
+      .post(url)
+      .set('Cookie', founding2.cookie)
+      .send({ body: 'Please make a navy version.' })
+      .expect(201);
+    await prisma.member.delete({ where: { id: founding2.member.id } });
+    expect(
+      await prisma.designFeedback.count({
+        where: { memberId: founding2.member.id },
+      }),
+    ).toBe(0);
+
+    // At most 10 per member per day.
+    await prisma.designFeedback.createMany({
+      data: Array.from({ length: 10 }, (_, i) => ({
+        designId: design.id,
+        memberId: founding.member.id,
+        body: `Fictional feedback ${i}`,
+      })),
+    });
+    await request(server())
+      .post(url)
+      .set('Cookie', founding.cookie)
+      .send({ body: 'One more.' })
+      .expect(429);
+
+    await prisma.design.deleteMany({
+      where: { id: { in: [design.id, draft.id] } },
+    });
+    await prisma.member.deleteMany({
+      where: { id: { in: [founding.member.id, annual.member.id] } },
+    });
+  });
 });

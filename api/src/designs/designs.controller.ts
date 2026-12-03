@@ -23,6 +23,7 @@ import { imageOnlyFileFilter } from '../common/image-upload.util';
 import { CreateDesignDto } from './dto/create-design.dto';
 import { UpdateDesignDto } from './dto/update-design.dto';
 import { ReviewDesignDto } from './dto/review-design.dto';
+import { SetFeedbackHiddenDto } from './dto/design-feedback.dto';
 
 const MAX_FILE_SIZE_BYTES = 5 * 1024 * 1024;
 const VALID_SLOTS: DesignImageSlot[] = ['hero', 'swatch', 'sketch'];
@@ -70,6 +71,30 @@ export class DesignsController {
     @Req() req: Request,
   ) {
     return this.designs.review(id, dto.decision, dto.note, req.staffUser!.id);
+  }
+
+  // Members' written feedback on a design — Admin sees who wrote it.
+  @Get(':id/feedback')
+  feedback(@Param('id') id: string) {
+    return this.designs.findFeedbackForStaff(id);
+  }
+
+  @Patch('feedback/:feedbackId')
+  setFeedbackHidden(
+    @Param('feedbackId') feedbackId: string,
+    @Body() dto: SetFeedbackHiddenDto,
+    @Req() req: Request,
+  ) {
+    return this.designs.setFeedbackHidden(
+      feedbackId,
+      dto.hidden,
+      req.staffUser!.id,
+    );
+  }
+
+  @Delete('feedback/:feedbackId')
+  removeFeedback(@Param('feedbackId') feedbackId: string, @Req() req: Request) {
+    return this.designs.removeFeedbackByStaff(feedbackId, req.staffUser!.id);
   }
 
   @Delete(':id')

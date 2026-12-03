@@ -1,6 +1,8 @@
 import {
   BadRequestException,
   ForbiddenException,
+  HttpException,
+  HttpStatus,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -59,6 +61,16 @@ const VOTABLE_STATUSES: DesignStatus[] = [
   DesignStatus.CURRENT,
   DesignStatus.SELECTED_FOR_DEVELOPMENT,
 ];
+// Written feedback follows the same Founding-only rule as voting (client
+// approval 2026-12-03: "Give Feedback" for Founding Members), but stays open
+// for every status: comments on a design in production are still useful to
+// the designer.
+function canGiveFeedback(tier: MembershipTier): boolean {
+  return tier === 'FOUNDING';
+}
+// Per member, across all designs — enough for genuine use, stops floods.
+const MAX_FEEDBACK_PER_DAY = 10;
+
 function canVote(tier: MembershipTier, status: DesignStatus): boolean {
   return tier === 'FOUNDING' && VOTABLE_STATUSES.includes(status);
 }
@@ -75,8 +87,78 @@ export class DesignsService {
       orderBy: [{ sortOrder: 'asc' }, { createdAt: 'desc' }],
       include: {
         designer: { select: { id: true, name: true, studioName: true } },
+        _count: { select: { feedback: true } },
       },
     });
+  }
+
+  // DCC Admin view: every comment on a design, with the member who wrote it
+  // (Admin only, never shown to the designer).
+  findFeedbackForStaff(designId: string) {
+    return this.prisma.designFeedback.findMany({
+      where: { designId },
+      orderBy: { createdAt: 'desc' },
+      include: {
+        member: {
+          select: { id: true, firstName: true, lastName: true, email: true },
+        },
+      },
+    });
+  }
+
+  async setFeedbackHidden(id: string, hidden: boolean, staffUserId: string) {
+    const existing = await this.findFeedbackOrThrow(id);
+    const updated = await this.prisma.designFeedback.update({
+      where: { id },
+      data: { hiddenAt: hidden ? (existing.hiddenAt ?? new Date()) : null },
+    });
+    await this.auditLog.log({
+      actorStaffUserId: staffUserId,
+      action: hidden ? 'design_feedback.hidden' : 'design_feedback.shown',
+      targetType: 'DesignFeedback',
+      targetId: id,
+      metadata: { designId: existing.designId },
+    });
+    return updated;
+  }
+
+  async removeFeedbackByStaff(id: string, staffUserId: string) {
+    const existing = await this.findFeedbackOrThrow(id);
+    await this.prisma.designFeedback.delete({ where: { id } });
+    // The text itself is not copied into the audit log (it is the member's
+    // personal data and must disappear with it).
+    await this.auditLog.log({
+      actorStaffUserId: staffUserId,
+      action: 'design_feedback.deleted',
+      targetType: 'DesignFeedback',
+      targetId: id,
+      metadata: { designId: existing.designId },
+    });
+    return { id };
+  }
+
+  // Everything one member has written — shown in Members & Users so staff
+  // can answer the member's access request.
+  findFeedbackForMember(memberId: string) {
+    return this.prisma.designFeedback.findMany({
+      where: { memberId },
+      orderBy: { createdAt: 'desc' },
+      select: {
+        id: true,
+        body: true,
+        hiddenAt: true,
+        createdAt: true,
+        design: { select: { id: true, title: true } },
+      },
+    });
+  }
+
+  private async findFeedbackOrThrow(id: string) {
+    const existing = await this.prisma.designFeedback.findUnique({
+      where: { id },
+    });
+    if (!existing) throw new NotFoundException('Feedback not found');
+    return existing;
   }
 
   // Staff review of a designer's submitted design. Approving publishes it to
@@ -287,6 +369,12 @@ export class DesignsService {
         _count: { select: { favorites: true, votes: true } },
         favorites: { where: { memberId }, select: { id: true } },
         votes: { where: { memberId }, select: { id: true } },
+        // Only the member's own feedback — never anyone else's.
+        feedback: {
+          where: { memberId },
+          orderBy: { createdAt: 'desc' },
+          select: { id: true, body: true, createdAt: true },
+        },
       },
     });
 
@@ -306,6 +394,8 @@ export class DesignsService {
       isFavorited: d.favorites.length > 0,
       isVoted: d.votes.length > 0,
       canVote: canVote(tier, d.status),
+      canGiveFeedback: canGiveFeedback(tier),
+      myFeedback: d.feedback,
     }));
   }
 
@@ -365,6 +455,54 @@ export class DesignsService {
     }
     await this.prisma.designVote.deleteMany({ where: { designId, memberId } });
     return { designId, voted: false };
+  }
+
+  async addFeedback(
+    designId: string,
+    memberId: string,
+    tier: MembershipTier,
+    body: string,
+  ) {
+    if (!canGiveFeedback(tier)) {
+      throw new ForbiddenException(
+        'Giving feedback is available to Founding Members only',
+      );
+    }
+    const design = await this.prisma.design.findUnique({
+      where: { id: designId },
+    });
+    if (!design || !design.active || design.reviewStatus !== 'APPROVED') {
+      throw new NotFoundException('Design not found');
+    }
+    const text = body.trim();
+    if (text.length < 2) {
+      throw new BadRequestException('Please write a little more.');
+    }
+    const recent = await this.prisma.designFeedback.count({
+      where: {
+        memberId,
+        createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+      },
+    });
+    if (recent >= MAX_FEEDBACK_PER_DAY) {
+      throw new HttpException(
+        'You have sent a lot of feedback today. Please try again tomorrow.',
+        HttpStatus.TOO_MANY_REQUESTS,
+      );
+    }
+    return this.prisma.designFeedback.create({
+      data: { designId, memberId, body: text },
+      select: { id: true, body: true, createdAt: true },
+    });
+  }
+
+  // A member can always delete their own feedback (GDPR: deletion).
+  async removeOwnFeedback(designId: string, id: string, memberId: string) {
+    const { count } = await this.prisma.designFeedback.deleteMany({
+      where: { id, designId, memberId },
+    });
+    if (count === 0) throw new NotFoundException('Feedback not found');
+    return { id };
   }
 
   private async findOrThrow(id: string) {

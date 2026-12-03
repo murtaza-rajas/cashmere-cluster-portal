@@ -139,6 +139,7 @@ model Member {
   auditLogEntries       AuditLog[]             @relation("AuditLogTargetMember")
   designFavorites       DesignFavorite[]
   designVotes           DesignVote[]
+  designFeedback        DesignFeedback[]
   mongoliaProducerVotes MongoliaProducerVote[]
   mongoliaPhotos        MongoliaPhoto[]
 
@@ -886,6 +887,7 @@ model Design {
 
   favorites DesignFavorite[]
   votes     DesignVote[]
+  feedback  DesignFeedback[]
 
   @@index([active])
   @@index([status])
@@ -930,6 +932,30 @@ model DesignVote {
   createdAt DateTime @default(now())
 
   @@unique([designId, memberId])
+}
+
+// Written feedback on a design from a Founding Member (client approval
+// 2026-12-03). Never public: the designer sees only the text and date, never
+// who wrote it; DCC Admin sees the member too and can hide or delete it.
+// Deleted with the member (GDPR) or the design.
+model DesignFeedback {
+  id String @id @default(uuid())
+
+  designId String
+  design   Design @relation(fields: [designId], references: [id], onDelete: Cascade)
+
+  memberId String
+  member   Member @relation(fields: [memberId], references: [id], onDelete: Cascade)
+
+  body String
+
+  // Set when DCC Admin hides it: the designer no longer sees it.
+  hiddenAt DateTime?
+
+  createdAt DateTime @default(now())
+
+  @@index([designId])
+  @@index([memberId, createdAt])
 }
 
 // Cashmere Lovers Club Mongolia (client emails 2026-09-07/08/09) — a

@@ -40,6 +40,7 @@ import { ExclusiveCollectionsService } from '../exclusive-collections/exclusive-
 import { HomepageUpdatesService } from '../homepage-updates/homepage-updates.service';
 import { getScopedRegion } from '../staff/region-scope.util';
 import { imageOnlyFileFilter } from '../common/image-upload.util';
+import { CreateDesignFeedbackDto } from '../designs/dto/design-feedback.dto';
 import { SubmitMongoliaPhotoDto } from '../mongolia/dto/submit-mongolia-photo.dto';
 import { Member, BenefitType } from '@prisma/client';
 
@@ -279,6 +280,38 @@ export class MembersController {
     return this.designs.removeVote(id, (req.user as Member).id);
   }
 
+  // Written feedback (Founding only) — visible to the designer without the
+  // member's name, and to DCC Admin. The member can delete their own.
+  @UseGuards(JwtAuthGuard)
+  @Post('me/designs/:id/feedback')
+  giveDesignFeedback(
+    @Param('id') id: string,
+    @Body() dto: CreateDesignFeedbackDto,
+    @Req() req: Request,
+  ) {
+    const member = req.user as Member;
+    return this.designs.addFeedback(
+      id,
+      member.id,
+      member.membershipTier,
+      dto.body,
+    );
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete('me/designs/:id/feedback/:feedbackId')
+  deleteDesignFeedback(
+    @Param('id') id: string,
+    @Param('feedbackId') feedbackId: string,
+    @Req() req: Request,
+  ) {
+    return this.designs.removeOwnFeedback(
+      id,
+      feedbackId,
+      (req.user as Member).id,
+    );
+  }
+
   // Cashmere Lovers Club Mongolia — real region gate, not just hidden UI:
   // a non-Mongolia member hitting this directly gets a real 403, same
   // "must be blocked even via direct URL" discipline as every other
@@ -442,11 +475,20 @@ export class MembersController {
       id,
       getScopedRegion(req.staffUser!.roles, ['Club Manager', 'Member Support']),
     );
-    const [orders, collection, wishlistItems] = await Promise.all([
-      this.members.findOrdersForMember(id),
-      this.members.findCollectionForMember(id),
-      this.wishlist.findForMember(id),
-    ]);
-    return { member, orders, collection, wishlist: wishlistItems };
+    const [orders, collection, wishlistItems, designFeedback] =
+      await Promise.all([
+        this.members.findOrdersForMember(id),
+        this.members.findCollectionForMember(id),
+        this.wishlist.findForMember(id),
+        // Part of the member's data for access requests (GDPR).
+        this.designs.findFeedbackForMember(id),
+      ]);
+    return {
+      member,
+      orders,
+      collection,
+      wishlist: wishlistItems,
+      designFeedback,
+    };
   }
 }

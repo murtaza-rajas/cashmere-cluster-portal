@@ -93,6 +93,12 @@ export class DesignerPortalController {
     return this.designers.myDesigns(req.designer!.id);
   }
 
+  @Get('designs/:id/feedback')
+  @UseGuards(DesignerApprovedGuard)
+  designFeedback(@Param('id') id: string, @Req() req: Request) {
+    return this.designers.designFeedback(req.designer!.id, id);
+  }
+
   @Post('designs')
   @UseGuards(DesignerApprovedGuard)
   createDesign(@Body() dto: DesignerDesignDto, @Req() req: Request) {

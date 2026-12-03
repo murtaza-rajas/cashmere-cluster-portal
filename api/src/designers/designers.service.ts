@@ -187,13 +187,37 @@ export class DesignersService {
     const designs = await this.prisma.design.findMany({
       where: { designerId },
       orderBy: { createdAt: 'desc' },
-      include: { _count: { select: { votes: true, favorites: true } } },
+      include: {
+        _count: {
+          select: {
+            votes: true,
+            favorites: true,
+            feedback: { where: { hiddenAt: null } },
+          },
+        },
+      },
     });
     return designs.map(({ _count, ...d }) => ({
       ...d,
       voteCount: _count.votes,
       favoriteCount: _count.favorites,
+      feedbackCount: _count.feedback,
     }));
+  }
+
+  // Members' written feedback on one of the designer's own designs. GDPR:
+  // only the text and date — no member name, email or id ever leaves here.
+  async designFeedback(designerId: string, designId: string) {
+    const design = await this.prisma.design.findFirst({
+      where: { id: designId, designerId },
+      select: { id: true },
+    });
+    if (!design) throw new NotFoundException('Design not found');
+    return this.prisma.designFeedback.findMany({
+      where: { designId, hiddenAt: null },
+      orderBy: { createdAt: 'desc' },
+      select: { id: true, body: true, createdAt: true },
+    });
   }
 
   async createDesign(designer: Designer, dto: DesignerDesignDto) {
