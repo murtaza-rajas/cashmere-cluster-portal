@@ -1,7 +1,7 @@
 import { apiFetch } from "./api";
 import type { Member, MemberOrder, CollectionItem, WishlistItem } from "./api";
 import type { ProducerStatus } from "./producer-api";
-import type { DesignerStatus } from "./designer-api";
+import type { DesignerStatus, DesignerProfileStatus, PublicProfile } from "./designer-api";
 
 // Separate from lib/api.ts's member-facing types/fetchers on purpose — staff
 // auth is a completely separate session (clc_staff_session cookie, different
@@ -913,6 +913,13 @@ export interface StaffDesigner {
   designCount: number;
   submittedCount: number;
   publishedCount: number;
+  // Public profile: pendingProfile waits for approval, publicProfile is live.
+  profileReviewStatus: DesignerProfileStatus;
+  profileReviewNote: string | null;
+  pendingProfile: PublicProfile | null;
+  profileSubmittedAt: string | null;
+  publicProfile: PublicProfile | null;
+  publicProfileApprovedAt: string | null;
 }
 
 async function designerRequest<T>(path: string, method: string, body?: unknown): Promise<T> {
@@ -932,6 +939,8 @@ async function designerRequest<T>(path: string, method: string, body?: unknown):
 export const fetchDesigners = () => designerRequest<StaffDesigner[]>("/designer-catalog", "GET");
 export const inviteDesigner = (input: { email: string; name: string; studioName?: string }) =>
   designerRequest<StaffDesigner>("/designer-catalog", "POST", input);
+export const reviewDesignerProfile = (id: string, decision: "APPROVE" | "REQUEST_CHANGES", note?: string) =>
+  designerRequest<StaffDesigner>(`/designer-catalog/${id}/profile-review`, "POST", { decision, note });
 export const updateDesigner = (id: string, input: { status?: StaffDesigner["status"]; name?: string; studioName?: string }) =>
   designerRequest<StaffDesigner>(`/designer-catalog/${id}`, "PATCH", input);
 

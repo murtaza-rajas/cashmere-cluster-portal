@@ -6,11 +6,13 @@ import { useRouter } from "next/navigation";
 import { ChevronDown, UserPlus } from "lucide-react";
 import { DESIGNER_STATUS_LABEL, type DesignerStatus } from "@/lib/designer-api";
 import { useStaff, staffHasAnyRole } from "@/contexts/staff-context";
+import { DesignerProfileCard } from "@/components/designer-profile-card";
 import {
   fetchDesignCatalog,
   fetchDesigners,
   inviteDesigner,
   reviewDesign,
+  reviewDesignerProfile,
   updateDesigner,
   type StaffDesign,
   type StaffDesigner,
@@ -74,6 +76,19 @@ export default function DesignersAdminPage() {
           submitted.map((d) => <ReviewCard key={d.id} design={d} onReviewed={load} />)
         )}
       </section>
+
+      {designers && designers.some((d) => d.profileReviewStatus === "SUBMITTED") && (
+        <section className="flex flex-col gap-3">
+          <h2 className="font-serif text-xl text-cashmere-text">
+            Public profiles to approve ({designers.filter((d) => d.profileReviewStatus === "SUBMITTED").length})
+          </h2>
+          {designers
+            .filter((d) => d.profileReviewStatus === "SUBMITTED")
+            .map((d) => (
+              <ProfileReviewCard key={d.id} designer={d} onReviewed={load} />
+            ))}
+        </section>
+      )}
 
       {designers && designers.some(isApplication) && (
         <section className="flex flex-col gap-3">
@@ -294,7 +309,7 @@ function StatusSelect({ designer, onChanged }: { designer: StaffDesigner; onChan
   );
 }
 
-const APPLICATION_ROWS: { key: keyof StaffDesigner; label: string }[] = [
+const APPLICATION_ROWS: { key: "studioName" | "designFocus" | "bio" | "country" | "website" | "instagram"; label: string }[] = [
   { key: "designFocus", label: "Designs" },
   { key: "country", label: "Country" },
   { key: "website", label: "Website / portfolio" },
@@ -356,6 +371,11 @@ function DesignerRow({ designer, onChanged }: { designer: StaffDesigner; onChang
           {designer.studioName ? `${designer.studioName} · ` : ""}
           {designer.email}
         </p>
+        <p className="mt-0.5 text-xs text-cashmere-text-muted">
+          Public profile:{" "}
+          {designer.publicProfile ? <span className="font-medium text-green-800">Live</span> : "Not public"}
+          {designer.profileReviewStatus === "SUBMITTED" && <span className="font-medium text-amber-800"> · waiting for approval</span>}
+        </p>
       </td>
       <td className="whitespace-nowrap px-5 py-4 text-cashmere-text-muted">
         {designer.designCount} total · {designer.publishedCount} published
@@ -370,5 +390,83 @@ function DesignerRow({ designer, onChanged }: { designer: StaffDesigner; onChang
         <StatusSelect designer={designer} onChanged={onChanged} />
       </td>
     </tr>
+  );
+}
+
+// A designer's submitted public profile next to what is live now (if
+// anything). Approving makes the submitted version live; asking for
+// changes leaves the live version as it is.
+function ProfileReviewCard({ designer, onReviewed }: { designer: StaffDesigner; onReviewed: () => void }) {
+  const [note, setNote] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function decide(decision: "APPROVE" | "REQUEST_CHANGES") {
+    if (decision === "REQUEST_CHANGES" && !note.trim()) {
+      setError("Write a short note so the designer knows what to change.");
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    try {
+      await reviewDesignerProfile(designer.id, decision, note.trim() || undefined);
+      onReviewed();
+    } catch (err) {
+      setError((err as Error).message);
+      setBusy(false);
+    }
+  }
+
+  if (!designer.pendingProfile) return null;
+  return (
+    <div className="flex flex-col gap-4 rounded-2xl border border-cashmere-border bg-white p-5">
+      <p className="text-xs text-cashmere-text-muted">
+        {designer.email}
+        {designer.profileSubmittedAt &&
+          ` · submitted ${new Date(designer.profileSubmittedAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`}
+        {designer.publicProfile ? " · update to a live profile" : " · first public profile"}
+      </p>
+      <div className={`grid grid-cols-1 gap-4 ${designer.publicProfile ? "lg:grid-cols-2" : ""}`}>
+        <div className="flex flex-col gap-2 rounded-xl border border-amber-200 bg-amber-50/50 p-4">
+          <p className="text-xs font-semibold uppercase tracking-wide text-amber-800">Submitted for approval</p>
+          <DesignerProfileCard profile={designer.pendingProfile} compact />
+        </div>
+        {designer.publicProfile && (
+          <div className="flex flex-col gap-2 rounded-xl border border-cashmere-border p-4">
+            <p className="text-xs font-semibold uppercase tracking-wide text-cashmere-text-muted">Live now</p>
+            <DesignerProfileCard profile={designer.publicProfile} compact />
+          </div>
+        )}
+      </div>
+      <label htmlFor={`profile-note-${designer.id}`} className="text-xs uppercase tracking-wide text-cashmere-text-muted">
+        Note to the designer (required when asking for changes)
+      </label>
+      <textarea
+        id={`profile-note-${designer.id}`}
+        rows={2}
+        value={note}
+        onChange={(e) => setNote(e.target.value)}
+        className="w-full rounded-lg border border-cashmere-border px-3 py-2 text-sm"
+      />
+      {error && <p role="alert" className="text-sm text-red-700">{error}</p>}
+      <div className="flex flex-wrap gap-2">
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => decide("APPROVE")}
+          className="rounded-full bg-cashmere-accent-dark px-4 py-2 text-sm font-medium text-white transition-colors hover:bg-cashmere-accent disabled:opacity-60"
+        >
+          Approve and publish
+        </button>
+        <button
+          type="button"
+          disabled={busy}
+          onClick={() => decide("REQUEST_CHANGES")}
+          className="rounded-full border border-cashmere-border px-4 py-2 text-sm font-medium text-cashmere-text transition-colors hover:border-cashmere-accent disabled:opacity-60"
+        >
+          Ask for changes
+        </button>
+      </div>
+    </div>
   );
 }

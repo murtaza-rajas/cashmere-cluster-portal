@@ -19,6 +19,41 @@ export interface Designer {
   designFocus: string | null;
   status: DesignerStatus;
   createdAt: string;
+  // Public profile (approved by DCC Admin before it's shown).
+  photoUrl: string | null;
+  publicFields: PublicProfileField[];
+  profileReviewStatus: DesignerProfileStatus;
+  profileReviewNote: string | null;
+  pendingProfile: PublicProfile | null;
+  profileSubmittedAt: string | null;
+  publicProfile: PublicProfile | null;
+  publicProfileApprovedAt: string | null;
+  hasUnsubmittedChanges: boolean;
+}
+
+export type DesignerProfileStatus = "NOT_SUBMITTED" | "SUBMITTED" | "APPROVED" | "CHANGES_REQUESTED";
+
+export const PUBLIC_PROFILE_FIELDS = [
+  "photo",
+  "studioName",
+  "bio",
+  "country",
+  "website",
+  "instagram",
+  "designFocus",
+] as const;
+export type PublicProfileField = (typeof PUBLIC_PROFILE_FIELDS)[number];
+
+// What a public profile shows: the name always, plus only the chosen details.
+export interface PublicProfile {
+  name: string;
+  photoUrl?: string;
+  studioName?: string;
+  bio?: string;
+  country?: string;
+  website?: string;
+  instagram?: string;
+  designFocus?: string;
 }
 
 export type DesignerStatus =
@@ -84,7 +119,7 @@ export interface DesignerDesignInput {
 }
 
 export type DesignerProfileInput = Partial<
-  Pick<Designer, "name" | "studioName" | "bio" | "country" | "website" | "instagram" | "designFocus">
+  Pick<Designer, "name" | "studioName" | "bio" | "country" | "website" | "instagram" | "designFocus" | "publicFields">
 >;
 
 export type DesignerApplicationInput = DesignerProfileInput & {
@@ -125,6 +160,17 @@ export const signOutDesigner = () => send<void>("/auth/designer-email/logout", "
 
 export const updateDesignerProfile = (input: DesignerProfileInput) =>
   send<Designer>("/designer-portal/me", "PATCH", input);
+
+export async function uploadDesignerPhoto(file: File): Promise<Designer> {
+  const formData = new FormData();
+  formData.append("file", file);
+  const res = await apiFetch("/designer-portal/me/photo", { method: "POST", body: formData });
+  if (!res.ok) throw await errorFrom(res, "The photo couldn't be uploaded. Please try again.");
+  return res.json();
+}
+export const removeDesignerPhoto = () => send<Designer>("/designer-portal/me/photo", "DELETE");
+export const submitPublicProfile = () => send<Designer>("/designer-portal/me/public-profile/submit", "POST");
+export const withdrawPublicProfile = () => send<Designer>("/designer-portal/me/public-profile", "DELETE");
 
 export const applyAsDesigner = (input: DesignerApplicationInput) =>
   send<{ email: string; status: DesignerStatus }>("/designer-application", "POST", input);
