@@ -3,6 +3,7 @@ import request from 'supertest';
 import { App } from 'supertest/types';
 import * as jwt from 'jsonwebtoken';
 import { join } from 'path';
+import { promises as fs } from 'fs';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { TransactionalEmailService } from '../src/email/transactional-email.service';
 import { createTestApp } from './test-app.util';
@@ -652,5 +653,188 @@ describe('Designer Hub (e2e)', () => {
     await prisma.member.deleteMany({
       where: { id: { in: [founding.member.id, annual.member.id] } },
     });
+  });
+  it('Public profile: designer chooses what is shown, nothing goes public until DCC Admin approves, later changes need approval again', async () => {
+    const cm = await staffCookieFor('Content Manager');
+    const d = await inviteAndSignIn(cm, 'profile');
+
+    // Choose details and a photo; nothing is public yet.
+    await request(server())
+      .patch('/designer-portal/me')
+      .set('Cookie', d.cookie)
+      .send({
+        bio: 'Fictional knitwear designer.',
+        country: 'Norway',
+        instagram: '@fictional',
+        publicFields: ['bio', 'country', 'photo', 'not-a-field'],
+      })
+      .expect(400);
+    const saved = await request(server())
+      .patch('/designer-portal/me')
+      .set('Cookie', d.cookie)
+      .send({
+        bio: 'Fictional knitwear designer.',
+        country: 'Norway',
+        instagram: '@fictional',
+        publicFields: ['photo', 'country', 'bio'],
+      })
+      .expect(200);
+    expect(saved.body.publicFields).toEqual(['photo', 'bio', 'country']);
+    await request(server())
+      .post('/designer-portal/me/photo')
+      .set('Cookie', d.cookie)
+      .attach('file', join(__dirname, 'fixtures', 'test-payload.svg'))
+      .expect(400);
+    const withPhoto = await request(server())
+      .post('/designer-portal/me/photo')
+      .set('Cookie', d.cookie)
+      .attach('file', image)
+      .expect(201);
+    const photoUrl = withPhoto.body.photoUrl as string;
+    expect(photoUrl).toMatch(/^\/uploads\/designers\/.+\.jpg$/);
+    expect(withPhoto.body.publicPreview).toEqual({
+      name: `Designer profile`,
+      photoUrl,
+      bio: 'Fictional knitwear designer.',
+      country: 'Norway',
+    });
+    expect(withPhoto.body.publicProfile).toBeNull();
+
+    // Submitting needs Level 2 (an approved designer).
+    await prisma.designer.update({
+      where: { id: d.id },
+      data: { status: 'IN_REVIEW' },
+    });
+    await request(server())
+      .post('/designer-portal/me/public-profile/submit')
+      .set('Cookie', d.cookie)
+      .expect(403);
+    await prisma.designer.update({
+      where: { id: d.id },
+      data: { status: 'ACTIVE' },
+    });
+    const submitted = await request(server())
+      .post('/designer-portal/me/public-profile/submit')
+      .set('Cookie', d.cookie)
+      .expect(201);
+    expect(submitted.body.profileReviewStatus).toBe('SUBMITTED');
+    expect(submitted.body.pendingProfile.email).toBeUndefined();
+    expect(submitted.body.pendingProfile.instagram).toBeUndefined();
+    expect(submitted.body.publicProfile).toBeNull();
+
+    // Only Content Manager can review, and only a submitted profile.
+    await request(server())
+      .post(`/designer-catalog/${d.id}/profile-review`)
+      .set('Cookie', await staffCookieFor('Event Manager'))
+      .send({ decision: 'APPROVE' })
+      .expect(403);
+    await request(server())
+      .post(`/designer-catalog/${d.id}/profile-review`)
+      .set('Cookie', cm)
+      .send({ decision: 'REQUEST_CHANGES', note: 'Please add a longer bio.' })
+      .expect(201);
+    await request(server())
+      .post(`/designer-catalog/${d.id}/profile-review`)
+      .set('Cookie', cm)
+      .send({ decision: 'APPROVE' })
+      .expect(400);
+    let me = await request(server())
+      .get('/designer-portal/me')
+      .set('Cookie', d.cookie)
+      .expect(200);
+    expect(me.body.profileReviewStatus).toBe('CHANGES_REQUESTED');
+    expect(me.body.profileReviewNote).toBe('Please add a longer bio.');
+    expect(me.body.publicProfile).toBeNull();
+
+    await request(server())
+      .post('/designer-portal/me/public-profile/submit')
+      .set('Cookie', d.cookie)
+      .expect(201);
+    await request(server())
+      .post(`/designer-catalog/${d.id}/profile-review`)
+      .set('Cookie', cm)
+      .send({ decision: 'APPROVE' })
+      .expect(201);
+    me = await request(server())
+      .get('/designer-portal/me')
+      .set('Cookie', d.cookie)
+      .expect(200);
+    expect(me.body.publicProfile.photoUrl).toBe(photoUrl);
+    expect(me.body.hasUnsubmittedChanges).toBe(false);
+
+    // Nothing to resubmit until something changes.
+    await request(server())
+      .post('/designer-portal/me/public-profile/submit')
+      .set('Cookie', d.cookie)
+      .expect(400);
+
+    // A later change (new photo, new bio) stays private until approved; the
+    // live photo file is kept meanwhile.
+    const changed = await request(server())
+      .patch('/designer-portal/me')
+      .set('Cookie', d.cookie)
+      .send({ bio: 'Changed bio.' })
+      .expect(200);
+    expect(changed.body.hasUnsubmittedChanges).toBe(true);
+    const newPhoto = await request(server())
+      .post('/designer-portal/me/photo')
+      .set('Cookie', d.cookie)
+      .attach('file', image)
+      .expect(201);
+    await expect(
+      fs.access(join(process.cwd(), photoUrl.slice(1))),
+    ).resolves.toBeUndefined();
+    await request(server())
+      .post('/designer-portal/me/public-profile/submit')
+      .set('Cookie', d.cookie)
+      .expect(201);
+    me = await request(server())
+      .get('/designer-portal/me')
+      .set('Cookie', d.cookie)
+      .expect(200);
+    expect(me.body.publicProfile.bio).toBe('Fictional knitwear designer.');
+    expect(me.body.pendingProfile.bio).toBe('Changed bio.');
+
+    // Approval replaces the live version and removes the old photo file.
+    await request(server())
+      .post(`/designer-catalog/${d.id}/profile-review`)
+      .set('Cookie', cm)
+      .send({ decision: 'APPROVE' })
+      .expect(201);
+    me = await request(server())
+      .get('/designer-portal/me')
+      .set('Cookie', d.cookie)
+      .expect(200);
+    expect(me.body.publicProfile.bio).toBe('Changed bio.');
+    expect(me.body.publicProfile.photoUrl).toBe(newPhoto.body.photoUrl);
+    await expect(
+      fs.access(join(process.cwd(), photoUrl.slice(1))),
+    ).rejects.toThrow();
+
+    // The designer can take the public profile down at any time.
+    const withdrawn = await request(server())
+      .delete('/designer-portal/me/public-profile')
+      .set('Cookie', d.cookie)
+      .expect(200);
+    expect(withdrawn.body.publicProfile).toBeNull();
+    expect(withdrawn.body.profileReviewStatus).toBe('NOT_SUBMITTED');
+
+    const audit = await prisma.auditLog.findMany({
+      where: { targetId: d.id, action: { startsWith: 'designer.profile_' } },
+      select: { action: true },
+    });
+    expect(audit.map((a) => a.action)).toEqual(
+      expect.arrayContaining([
+        'designer.profile_submitted',
+        'designer.profile_changes_requested',
+        'designer.profile_approved',
+        'designer.profile_withdrawn',
+      ]),
+    );
+
+    await request(server())
+      .delete('/designer-portal/me/photo')
+      .set('Cookie', d.cookie)
+      .expect(200);
   });
 });

@@ -5,12 +5,24 @@ import {
   IsArray,
   IsEmail,
   IsEnum,
+  IsIn,
   IsOptional,
   IsString,
   Matches,
   MaxLength,
 } from 'class-validator';
 import { DesignerStatus } from '@prisma/client';
+
+export const PUBLIC_PROFILE_FIELDS = [
+  'photo',
+  'studioName',
+  'bio',
+  'country',
+  'website',
+  'instagram',
+  'designFocus',
+] as const;
+export type PublicProfileField = (typeof PUBLIC_PROFILE_FIELDS)[number];
 
 // Staff inviting a designer by email (how the first test designers are made).
 export class InviteDesignerDto {
@@ -83,6 +95,14 @@ export class UpdateDesignerProfileDto {
   @IsString()
   @MaxLength(300)
   designFocus?: string;
+
+  // Which details the designer wants on their public profile (name is
+  // always shown, email never).
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(PUBLIC_PROFILE_FIELDS.length)
+  @IsIn(PUBLIC_PROFILE_FIELDS, { each: true })
+  publicFields?: PublicProfileField[];
 }
 
 // Level 1: a designer applying through the public form. Same fields as the
@@ -120,4 +140,15 @@ export class DesignerDesignDto {
   @IsString({ each: true })
   @MaxLength(40, { each: true })
   tags?: string[];
+}
+
+// DCC Admin's decision on a submitted public profile.
+export class ReviewDesignerProfileDto {
+  @IsIn(['APPROVE', 'REQUEST_CHANGES'])
+  decision: 'APPROVE' | 'REQUEST_CHANGES';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(2000)
+  note?: string;
 }

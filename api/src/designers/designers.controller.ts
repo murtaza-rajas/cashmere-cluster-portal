@@ -28,6 +28,7 @@ import {
   ApplyDesignerDto,
   DesignerDesignDto,
   InviteDesignerDto,
+  ReviewDesignerProfileDto,
   UpdateDesignerDto,
   UpdateDesignerProfileDto,
 } from './dto/designer.dto';
@@ -60,6 +61,21 @@ export class DesignerCatalogController {
     return this.designers.invite(dto, req.staffUser!.id);
   }
 
+  // Approve a designer's submitted public profile, or send it back.
+  @Post(':id/profile-review')
+  reviewProfile(
+    @Param('id') id: string,
+    @Body() dto: ReviewDesignerProfileDto,
+    @Req() req: Request,
+  ) {
+    return this.designers.reviewProfile(
+      id,
+      dto.decision,
+      dto.note,
+      req.staffUser!.id,
+    );
+  }
+
   @Patch(':id')
   update(
     @Param('id') id: string,
@@ -79,12 +95,44 @@ export class DesignerPortalController {
 
   @Get('me')
   me(@Req() req: Request) {
-    return req.designer;
+    return this.designers.me(req.designer!);
   }
 
   @Patch('me')
   updateProfile(@Body() dto: UpdateDesignerProfileDto, @Req() req: Request) {
     return this.designers.updateProfile(req.designer!, dto);
+  }
+
+  // Profile photo — part of the profile at every level.
+  @Post('me/photo')
+  @UseInterceptors(
+    FileInterceptor('file', {
+      storage: memoryStorage(),
+      limits: { fileSize: MAX_FILE_SIZE_BYTES },
+      fileFilter: imageOnlyFileFilter,
+    }),
+  )
+  uploadPhoto(@UploadedFile() file: Express.Multer.File, @Req() req: Request) {
+    if (!file) throw new BadRequestException('No file uploaded');
+    return this.designers.uploadPhoto(req.designer!, file);
+  }
+
+  @Delete('me/photo')
+  removePhoto(@Req() req: Request) {
+    return this.designers.removePhoto(req.designer!);
+  }
+
+  // Public profile: approved designers only (Level 2).
+  @Post('me/public-profile/submit')
+  @UseGuards(DesignerApprovedGuard)
+  submitProfile(@Req() req: Request) {
+    return this.designers.submitProfile(req.designer!);
+  }
+
+  // Taking it down is always allowed.
+  @Delete('me/public-profile')
+  withdrawProfile(@Req() req: Request) {
+    return this.designers.withdrawPublicProfile(req.designer!);
   }
 
   @Get('designs')

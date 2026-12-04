@@ -795,17 +795,31 @@ enum DesignerStatus {
 model Designer {
   id String @id @default(uuid())
 
-  email      String  @unique // lower-cased
-  name       String
-  studioName String?
-  bio        String?
-  country    String?
-  website    String?
-  instagram  String?
+  email       String  @unique // lower-cased
+  name        String
+  studioName  String?
+  bio         String?
+  country     String?
+  website     String?
+  instagram   String?
   // What they design, e.g. "knitwear, accessories" — part of the application.
   designFocus String?
 
   status DesignerStatus @default(ACTIVE)
+
+  // Public designer profile (client approval 2026-12-03). The fields above
+  // are the designer's private working copy. They tick which ones are shown
+  // publicly (publicFields) and submit; the submitted snapshot waits in
+  // pendingProfile until DCC Admin approves it into publicProfile. So a
+  // later edit is never public until approved again. Email is never public.
+  photoUrl                String?
+  publicFields            String[]
+  profileReviewStatus     DesignerProfileStatus @default(NOT_SUBMITTED)
+  profileReviewNote       String?
+  pendingProfile          Json?
+  profileSubmittedAt      DateTime?
+  publicProfile           Json?
+  publicProfileApprovedAt DateTime?
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -816,6 +830,16 @@ model Designer {
   designs Design[]
 
   @@index([status])
+}
+
+// The latest public-profile submission. Whether a profile is live is
+// publicProfile != null, independent of this (an approved profile stays live
+// while a later change waits for approval).
+enum DesignerProfileStatus {
+  NOT_SUBMITTED
+  SUBMITTED
+  APPROVED
+  CHANGES_REQUESTED
 }
 
 // Review of a designer's design before it appears in the CLC Design Lab.
