@@ -369,6 +369,8 @@ export class DesignsService {
         _count: { select: { favorites: true, votes: true } },
         favorites: { where: { memberId }, select: { id: true } },
         votes: { where: { memberId }, select: { id: true } },
+        // Only to link to the designer's public profile, if approved.
+        designer: { select: { id: true, status: true, publicProfile: true } },
         // Only the member's own feedback — never anyone else's.
         feedback: {
           where: { memberId },
@@ -396,7 +398,38 @@ export class DesignsService {
       canVote: canVote(tier, d.status),
       canGiveFeedback: canGiveFeedback(tier),
       myFeedback: d.feedback,
+      // Set only when the designer has a DCC-approved public profile.
+      designerProfileId:
+        d.designer?.status === 'ACTIVE' && d.designer.publicProfile
+          ? d.designer.id
+          : null,
     }));
+  }
+
+  // A designer's public profile in the Design Lab: only the DCC-approved
+  // snapshot (never the designer's private profile or email), plus their
+  // designs in the Design Lab. Hidden if not approved or no longer active.
+  async findPublicDesigner(
+    designerId: string,
+    memberId: string,
+    tier: MembershipTier,
+  ) {
+    if (!canView(tier)) {
+      throw new ForbiddenException(
+        'Design Lab is not available on your membership level',
+      );
+    }
+    const designer = await this.prisma.designer.findUnique({
+      where: { id: designerId },
+      select: { id: true, status: true, publicProfile: true },
+    });
+    if (!designer || designer.status !== 'ACTIVE' || !designer.publicProfile) {
+      throw new NotFoundException('Designer not found');
+    }
+    const designs = (await this.findForMember(memberId, tier)).filter(
+      (d) => d.designerProfileId === designer.id,
+    );
+    return { id: designer.id, profile: designer.publicProfile, designs };
   }
 
   async addFavorite(designId: string, memberId: string, tier: MembershipTier) {

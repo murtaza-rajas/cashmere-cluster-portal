@@ -254,6 +254,18 @@ export class MembersController {
     return this.designs.findForMember(member.id, member.membershipTier);
   }
 
+  // A designer's DCC-approved public profile and their designs.
+  @UseGuards(JwtAuthGuard)
+  @Get('me/designers/:id')
+  designerProfile(@Param('id') id: string, @Req() req: Request) {
+    const member = req.user as Member;
+    return this.designs.findPublicDesigner(
+      id,
+      member.id,
+      member.membershipTier,
+    );
+  }
+
   @UseGuards(JwtAuthGuard)
   @Post('me/designs/:id/favorite')
   favoriteDesign(@Param('id') id: string, @Req() req: Request) {

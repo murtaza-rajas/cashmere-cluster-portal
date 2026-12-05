@@ -837,4 +837,112 @@ describe('Designer Hub (e2e)', () => {
       .set('Cookie', d.cookie)
       .expect(200);
   });
+  it("Members see only the DCC-approved public profile, linked from the designer's designs", async () => {
+    const cm = await staffCookieFor('Content Manager');
+    const d = await inviteAndSignIn(cm, 'public-page');
+    const design = await prisma.design.create({
+      data: {
+        title: 'Public Page Test Wrap',
+        designerId: d.id,
+        reviewStatus: 'APPROVED',
+        active: true,
+      },
+    });
+    const founding = await memberCookie('FOUNDING');
+    const annual = await memberCookie('ANNUAL');
+    const newsletterMember = await prisma.member.create({
+      data: {
+        shopifyCustomerId: `designer-e2e-nl-${Date.now()}-${Math.random()}`,
+        email: uniqueEmail('nl'),
+        membershipTier: 'NEWSLETTER',
+      },
+    });
+    const newsletter = `clc_session=${jwt.sign({ sub: newsletterMember.id }, process.env.JWT_SECRET!, { expiresIn: '1h' })}`;
+    const card = async (cookie: string) =>
+      (
+        await request(server())
+          .get('/members/me/designs')
+          .set('Cookie', cookie)
+          .expect(200)
+      ).body.find((x: { id: string }) => x.id === design.id);
+
+    // No approved profile yet: no link, no page.
+    expect((await card(founding)).designerProfileId).toBeNull();
+    await request(server())
+      .get(`/members/me/designers/${d.id}`)
+      .set('Cookie', founding)
+      .expect(404);
+
+    await request(server())
+      .patch('/designer-portal/me')
+      .set('Cookie', d.cookie)
+      .send({
+        bio: 'Approved bio.',
+        country: 'Norway',
+        website: 'private.example.com',
+        publicFields: ['bio'],
+      })
+      .expect(200);
+    await request(server())
+      .post('/designer-portal/me/public-profile/submit')
+      .set('Cookie', d.cookie)
+      .expect(201);
+    // Submitted but not approved: still nothing public.
+    await request(server())
+      .get(`/members/me/designers/${d.id}`)
+      .set('Cookie', founding)
+      .expect(404);
+    await request(server())
+      .post(`/designer-catalog/${d.id}/profile-review`)
+      .set('Cookie', cm)
+      .send({ decision: 'APPROVE' })
+      .expect(201);
+
+    expect((await card(founding)).designerProfileId).toBe(d.id);
+    const page = await request(server())
+      .get(`/members/me/designers/${d.id}`)
+      .set('Cookie', annual)
+      .expect(200);
+    expect(page.body.profile).toEqual({
+      name: 'Designer public-page',
+      bio: 'Approved bio.',
+    });
+    expect(page.body.designs.map((x: { id: string }) => x.id)).toEqual([
+      design.id,
+    ]);
+    expect(JSON.stringify(page.body)).not.toContain(d.email);
+    expect(JSON.stringify(page.body)).not.toContain('private.example.com');
+
+    // A later private edit doesn't change the public page.
+    await request(server())
+      .patch('/designer-portal/me')
+      .set('Cookie', d.cookie)
+      .send({ bio: 'Unapproved edit.' })
+      .expect(200);
+    const again = await request(server())
+      .get(`/members/me/designers/${d.id}`)
+      .set('Cookie', founding)
+      .expect(200);
+    expect(again.body.profile.bio).toBe('Approved bio.');
+
+    // Not for tiers without the Design Lab.
+    await request(server())
+      .get(`/members/me/designers/${d.id}`)
+      .set('Cookie', newsletter)
+      .expect(403);
+
+    // A suspended designer's profile disappears.
+    await prisma.designer.update({
+      where: { id: d.id },
+      data: { status: 'SUSPENDED' },
+    });
+    await request(server())
+      .get(`/members/me/designers/${d.id}`)
+      .set('Cookie', founding)
+      .expect(404);
+    expect((await card(founding)).designerProfileId).toBeNull();
+
+    await prisma.design.delete({ where: { id: design.id } });
+    await prisma.member.delete({ where: { id: newsletterMember.id } });
+  });
 });

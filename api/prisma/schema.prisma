@@ -435,6 +435,7 @@ enum SiteImageSlot {
   DASHBOARD_HERO
   CARE_REPAIR_HERO
   SIDEBAR_HELP // The member sidebar's bottom "Need Help?" photo (components/sidebar.tsx)
+  DESIGN_LAB_HERO // Founders' Design Lab hero banner (client mockup, 2026-12-02)
 }
 
 model SiteImage {
