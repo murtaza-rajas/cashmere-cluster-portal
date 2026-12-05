@@ -18,6 +18,7 @@ const SLOTS: { key: SiteImageSlot; label: string }[] = [
   { key: "DASHBOARD_HERO", label: "Dashboard hero" },
   { key: "CARE_REPAIR_HERO", label: "Care & Repair hero" },
   { key: "SIDEBAR_HELP", label: "Sidebar “Need Help?” photo" },
+  { key: "DESIGN_LAB_HERO", label: "Design Lab hero" },
 ];
 const TIERS: MembershipTierValue[] = ["FOUNDING", "ANNUAL", "SIX_MONTH", "MONGOLIA", "NEWSLETTER"];
 

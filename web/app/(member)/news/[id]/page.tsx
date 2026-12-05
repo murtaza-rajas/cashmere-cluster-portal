@@ -4,7 +4,7 @@ import { useEffect, useState } from "react";
 import { useParams } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { ArrowLeft, ArrowRight, Newspaper, Palette } from "lucide-react";
+import { ArrowLeft, ArrowRight, Heart, LayoutGrid, Newspaper, Palette, UserRound } from "lucide-react";
 import { RequireAccess } from "@/components/require-access";
 import { fetchMyStories, fetchMyStoryPreviews, fetchMyDesigns, MemberStory, MemberStoryPreview, MemberDesign } from "@/lib/api";
 import { LockBadge, membersWhoCanAccess } from "@/components/locked-content";
@@ -59,6 +59,10 @@ export default function StoryDetailPage() {
       .then((designs) => setConcepts(designs.filter((d) => d.designerName === designerName)))
       .catch(() => setConcepts([]));
   }, [state, hasDesignLabAccess]);
+
+  // The designer's approved public profile, if any (same id on all their designs).
+  const profileId = concepts?.find((d) => d.designerProfileId)?.designerProfileId ?? null;
+  const firstName = state.status === "loaded" && state.story.designerName ? state.story.designerName.split(" ")[0] : "";
 
   return (
     <RequireAccess area="storiesKnowledge">
@@ -171,11 +175,45 @@ export default function StoryDetailPage() {
                     ))}
                   </div>
                 )}
+
+                {/* The mockup's three links under the concepts. The two
+                    profile links appear only once DCC has approved the
+                    designer's public profile. */}
+                <div className="mt-6 grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <SpotlightLink href="/design-lab" icon={<LayoutGrid size={16} />} label="View all designs in the Design Lab" />
+                  {profileId && (
+                    <>
+                      <SpotlightLink
+                        href={`/design-lab/designers/${profileId}`}
+                        icon={<UserRound size={16} />}
+                        label={`Visit ${firstName}'s designer profile`}
+                      />
+                      <SpotlightLink
+                        href={`/design-lab/designers/${profileId}#journey`}
+                        icon={<Heart size={16} />}
+                        label={`Follow ${firstName}'s journey`}
+                      />
+                    </>
+                  )}
+                </div>
               </div>
             )}
           </div>
         )}
       </div>
     </RequireAccess>
+  );
+}
+
+function SpotlightLink({ href, icon, label }: { href: string; icon: React.ReactNode; label: string }) {
+  return (
+    <Link
+      href={href}
+      className="flex items-center gap-3 rounded-xl border border-cashmere-accent/40 px-4 py-3 text-sm font-medium text-cashmere-accent-dark transition-colors hover:border-cashmere-accent hover:bg-cashmere-accent/5"
+    >
+      <span className="shrink-0">{icon}</span>
+      <span className="flex-1">{label}</span>
+      <ArrowRight size={14} className="shrink-0" />
+    </Link>
   );
 }

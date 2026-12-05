@@ -1,3 +1,5 @@
+import type { PublicProfile } from "./designer-api";
+
 export const API_URL = process.env.NEXT_PUBLIC_API_URL;
 
 export type Gender = "FEMALE" | "MALE" | "OTHER" | "PREFER_NOT_TO_SAY";
@@ -128,7 +130,7 @@ export async function fetchMyOffers(): Promise<Benefit[]> {
 // this member's own tier. Callers should fall back to their bundled static
 // default for any slot missing here — nothing breaks before staff upload
 // anything, or for a slot nobody's gotten to yet.
-export type SiteImages = Partial<Record<"DASHBOARD_HERO" | "CARE_REPAIR_HERO" | "SIDEBAR_HELP", string>>;
+export type SiteImages = Partial<Record<"DASHBOARD_HERO" | "CARE_REPAIR_HERO" | "SIDEBAR_HELP" | "DESIGN_LAB_HERO", string>>;
 
 export async function fetchMySiteImages(): Promise<SiteImages> {
   const res = await apiFetch("/members/me/site-images");
@@ -331,6 +333,22 @@ export interface MemberDesign {
   // this member's own — never anyone else's.
   canGiveFeedback: boolean;
   myFeedback: DesignFeedback[];
+  // Set only when the designer has a DCC-approved public profile.
+  designerProfileId: string | null;
+}
+
+// A designer's public profile in the Design Lab: only what DCC approved.
+export interface MemberDesignerProfile {
+  id: string;
+  profile: PublicProfile;
+  designs: MemberDesign[];
+}
+
+export async function fetchDesignerProfile(id: string): Promise<MemberDesignerProfile | null> {
+  const res = await apiFetch(`/members/me/designers/${encodeURIComponent(id)}`);
+  if (res.status === 404) return null;
+  if (!res.ok) throw new Error(`Unexpected response fetching designer: ${res.status}`);
+  return res.json();
 }
 
 export interface DesignFeedback {

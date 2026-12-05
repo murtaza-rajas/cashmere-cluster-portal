@@ -82,7 +82,7 @@ export interface StaffBenefit {
   createdAt: string;
 }
 
-export type SiteImageSlot = "DASHBOARD_HERO" | "CARE_REPAIR_HERO" | "SIDEBAR_HELP";
+export type SiteImageSlot = "DASHBOARD_HERO" | "CARE_REPAIR_HERO" | "SIDEBAR_HELP" | "DESIGN_LAB_HERO";
 export type MembershipTierValue = "FOUNDING" | "ANNUAL" | "SIX_MONTH" | "MONGOLIA" | "NEWSLETTER";
 
 export interface StaffSiteImage {

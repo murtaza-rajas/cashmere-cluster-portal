@@ -2,17 +2,25 @@
 
 import { useEffect, useState } from "react";
 import Image from "next/image";
-import { Heart, BarChart3, Palette, Sparkles, MessageSquare } from "lucide-react";
+import {
+  ArrowDown,
+  Factory,
+  Gift,
+  Lightbulb,
+  MessageSquareHeart,
+  Palette,
+  PencilRuler,
+  Scissors,
+  SearchCheck,
+  ShoppingBag,
+  Sparkles,
+  Users,
+} from "lucide-react";
 import { RequireAccess } from "@/components/require-access";
 import { DesignFeedbackDialog } from "@/components/design-feedback-dialog";
-import {
-  fetchMyDesigns,
-  favoriteDesign,
-  unfavoriteDesign,
-  voteDesign,
-  unvoteDesign,
-  MemberDesign,
-} from "@/lib/api";
+import { DesignCard, useDesignActions } from "@/components/design-card";
+import { useMember } from "@/contexts/member-context";
+import { fetchMyDesigns, fetchMySiteImages, MemberDesign } from "@/lib/api";
 
 type Tab = "CURRENT" | "SELECTED_FOR_DEVELOPMENT" | "SELECTED_FOR_PRODUCTION" | "PAST_ROUND" | "FAVOURITES";
 
@@ -31,55 +39,59 @@ const TAB_LABELS: Record<Tab, string> = {
   PAST_ROUND: "Past Rounds",
 };
 
+// Bundled default; staff can upload a per-tier photo (Admin → Site Images).
+const DEFAULT_HERO = "/images/design-lab-hero.jpeg";
+
+// "How it works" — the six steps from the client's Design Lab mockup.
+const HOW_IT_WORKS = [
+  { icon: PencilRuler, title: "Design & Create", text: "Our designers develop new concepts and explore new possibilities." },
+  { icon: MessageSquareHeart, title: "Member Insights", text: "Explore new designs, save your favourites and share your feedback." },
+  { icon: SearchCheck, title: "Review & Develop", text: "Member insights are shared with the designers and help decide which designs move forward." },
+  { icon: Scissors, title: "Sample & Refine", text: "Selected designs are made into samples and refined with our production partners." },
+  { icon: Factory, title: "Going into Production", text: "Final designs are made in carefully planned quantities." },
+  { icon: Gift, title: "Early Access for You", text: "Founding Members get priority access to selected designs before the general launch." },
+];
+
+// "Follow the journey" — how a design moves from concept to collection.
+const JOURNEY = [
+  { icon: Lightbulb, title: "Design Concept", text: "Creative ideas and first sketches" },
+  { icon: Users, title: "Member Insights", text: "Your favourites and feedback" },
+  { icon: Sparkles, title: "Selected for Development", text: "Chosen for development and sampling" },
+  { icon: Scissors, title: "Sample & Refine", text: "Prototypes are made and refined" },
+  { icon: Factory, title: "Coming to Production", text: "Made in carefully planned quantities" },
+  { icon: Gift, title: "Early Access", text: "For Founding Members" },
+  { icon: ShoppingBag, title: "Available", text: "For all members" },
+];
+
 // Founders' Design Lab — international-only, tier-gated to Founding (view +
-// save + vote) and Annual (view + save, no vote — see access.ts). Newsletter
+// save + vote + feedback) and Annual (view + save — see access.ts). Newsletter
 // and Mongolia never reach this page at all (RequireAccess redirects them
-// away). Whether the Vote button/count renders is driven entirely by each
-// design's own `canVote` from the API, not re-derived here, so there's one
-// source of truth for the tier rule (already enforced server-side too).
+// away). What each card offers is decided by the API per design (canVote,
+// canGiveFeedback), so there's one source of truth for the tier rules.
 export default function DesignLabPage() {
+  const member = useMember();
+  const isFounding = member.membershipTier === "FOUNDING";
   const [state, setState] = useState<
     { status: "loading" } | { status: "error"; message: string } | { status: "loaded"; designs: MemberDesign[] }
   >({ status: "loading" });
   const [tab, setTab] = useState<Tab>("CURRENT");
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [feedbackFor, setFeedbackFor] = useState<MemberDesign | null>(null);
+  const [heroSrc, setHeroSrc] = useState(DEFAULT_HERO);
 
   function load() {
     fetchMyDesigns()
       .then((designs) => setState({ status: "loaded", designs }))
       .catch((err: Error) => setState({ status: "error", message: err.message }));
   }
+  const actions = useDesignActions(load);
 
-  useEffect(load, []);
-
-  async function toggleFavorite(design: MemberDesign) {
-    setBusyId(design.id);
-    try {
-      if (design.isFavorited) {
-        await unfavoriteDesign(design.id);
-      } else {
-        await favoriteDesign(design.id);
-      }
-      load();
-    } finally {
-      setBusyId(null);
-    }
-  }
-
-  async function toggleVote(design: MemberDesign) {
-    setBusyId(design.id);
-    try {
-      if (design.isVoted) {
-        await unvoteDesign(design.id);
-      } else {
-        await voteDesign(design.id);
-      }
-      load();
-    } finally {
-      setBusyId(null);
-    }
-  }
+  useEffect(() => {
+    load();
+    fetchMySiteImages()
+      .then((images) => {
+        if (images.DESIGN_LAB_HERO) setHeroSrc(images.DESIGN_LAB_HERO);
+      })
+      .catch(() => undefined);
+  }, []);
 
   const designs = state.status === "loaded" ? state.designs : [];
   const counts: Record<Tab, number> = {
@@ -108,169 +120,142 @@ export default function DesignLabPage() {
 
   return (
     <RequireAccess area="designLab">
-      <div className="flex w-full flex-col gap-6">
-        <div>
-          <p className="text-xs font-semibold uppercase tracking-wide text-cashmere-accent">Founders&apos; Design Lab</p>
-          <h1 className="mt-1 font-serif text-3xl tracking-tight text-cashmere-text">Help shape what we make next</h1>
-          <p className="mt-1 text-cashmere-text-muted">
-            Explore designs currently in development. Save your favourites, and if you&apos;re a Founding Member,
-            vote for what you&apos;d like to see go into production and give the designers your feedback.
-          </p>
-        </div>
+      <div className="flex w-full flex-col gap-10">
+        {/* Hero */}
+        <section className="relative overflow-hidden rounded-2xl bg-cashmere-navy">
+          <Image src={heroSrc} alt="" fill priority className="object-cover object-[70%_center]" sizes="(min-width: 1024px) 1100px, 100vw" />
+          <div className="absolute inset-0 bg-gradient-to-r from-[#f7f3ee] via-[#f7f3ee]/90 to-transparent sm:via-[#f7f3ee]/80" />
+          <div className="relative flex max-w-xl flex-col gap-3 px-6 py-10 sm:px-10 sm:py-14">
+            <p className="text-xs font-semibold uppercase tracking-[0.2em] text-cashmere-accent-dark">Founders&apos; Design Lab</p>
+            <h1 className="font-serif text-4xl leading-[1.05] tracking-tight text-cashmere-text sm:text-5xl">
+              Help shape what we make next.
+            </h1>
+            <p className="text-cashmere-text">
+              {isFounding
+                ? "As a Founding Member, you get an exclusive look at designs currently in development. Save your favourites, vote and share your feedback. Your insights help our designers understand what members would love to see developed further."
+                : "Get an exclusive look at designs currently in development and save your favourites. Founding Members also vote and share feedback with the designers."}
+            </p>
+            <a
+              href="#how-it-works"
+              className="mt-2 flex w-fit items-center gap-2 rounded-full bg-cashmere-accent-dark px-5 py-2.5 text-sm font-medium text-white transition-colors hover:bg-cashmere-accent"
+            >
+              See how it works <ArrowDown size={15} />
+            </a>
+          </div>
+        </section>
 
-        {state.status === "loading" && <p className="text-cashmere-text-muted">Loading designs…</p>}
-        {state.status === "error" && (
-          <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">
-            Could not load designs ({state.message}).
-          </p>
-        )}
+        {/* Designs */}
+        <section className="flex flex-col gap-5">
+          {state.status === "loading" && <p className="text-cashmere-text-muted">Loading designs…</p>}
+          {state.status === "error" && (
+            <p className="rounded-lg bg-red-50 px-4 py-3 text-sm text-red-700">Could not load designs ({state.message}).</p>
+          )}
 
-        {state.status === "loaded" && (
-          <>
-            <div className="flex flex-wrap gap-2">
-              {(Object.keys(TAB_LABELS) as Tab[]).map((t) => (
-                <button
-                  key={t}
-                  onClick={() => setTab(t)}
-                  className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
-                    tab === t
-                      ? "bg-cashmere-navy text-white"
-                      : "border border-cashmere-border text-cashmere-text hover:border-cashmere-accent"
-                  }`}
-                >
-                  {TAB_LABELS[t]} ({counts[t]})
-                </button>
-              ))}
-            </div>
-
-            {visible.length === 0 && (
-              <div className="flex flex-col items-center gap-3 rounded-2xl border border-cashmere-border bg-white px-6 py-16 text-center">
-                <Palette size={28} strokeWidth={1.5} className="text-cashmere-text-muted" />
-                <p className="font-medium text-cashmere-text">
-                  {tab === "FAVOURITES" ? "No favourites saved yet" : "Nothing here yet"}
-                </p>
-                <p className="max-w-sm text-sm text-cashmere-text-muted">
-                  {tab === "FAVOURITES"
-                    ? "Save a design you love and it'll show up here."
-                    : "Check back soon for new designs."}
-                </p>
-              </div>
-            )}
-
-            {visible.length > 0 && (
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-                {visible.map((design) => (
-                  <div key={design.id} className="flex flex-col gap-3 rounded-2xl border border-cashmere-border bg-white p-5">
-                    {design.id === memberFavouriteId && (
-                      <span className="flex w-fit items-center gap-1 rounded-full bg-cashmere-accent/10 px-2.5 py-1 text-[10px] font-semibold uppercase tracking-wide text-cashmere-accent-dark">
-                        <Sparkles size={11} strokeWidth={2} />
-                        Member Favourite
-                      </span>
-                    )}
-                    <div className="flex gap-2">
-                      <div className="relative h-40 flex-1 overflow-hidden rounded-xl bg-cashmere-sidebar/60">
-                        {design.heroImageUrl ? (
-                          <Image src={design.heroImageUrl} alt="" fill className="object-cover" />
-                        ) : (
-                          <div className="flex h-full items-center justify-center">
-                            <Palette size={28} strokeWidth={1.5} className="text-cashmere-text-muted" />
-                          </div>
-                        )}
-                      </div>
-                      <div className="flex w-16 flex-col gap-2">
-                        <div className="relative h-[76px] overflow-hidden rounded-lg bg-cashmere-sidebar/60">
-                          {design.swatchImageUrl && <Image src={design.swatchImageUrl} alt="" fill className="object-cover" />}
-                        </div>
-                        <div className="relative h-[76px] overflow-hidden rounded-lg bg-cashmere-sidebar/60">
-                          {design.sketchImageUrl && <Image src={design.sketchImageUrl} alt="" fill className="object-cover" />}
-                        </div>
-                      </div>
-                    </div>
-
-                    <div>
-                      <p className="font-medium text-cashmere-text">{design.title}</p>
-                      {design.description && <p className="mt-0.5 text-sm text-cashmere-text-muted">{design.description}</p>}
-                    </div>
-
-                    {design.tags.length > 0 && (
-                      <div className="flex flex-wrap gap-1.5">
-                        {design.tags.map((t) => (
-                          <span
-                            key={t}
-                            className="rounded-full bg-cashmere-sidebar px-2 py-0.5 text-[10px] font-medium text-cashmere-text-muted"
-                          >
-                            {t}
-                          </span>
-                        ))}
-                      </div>
-                    )}
-
-                    <div className="mt-auto flex items-center gap-2 border-t border-cashmere-border pt-3">
-                      <button
-                        type="button"
-                        disabled={busyId === design.id}
-                        onClick={() => toggleFavorite(design)}
-                        className={`flex flex-1 items-center justify-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium transition-colors disabled:opacity-60 ${
-                          design.isFavorited
-                            ? "border-cashmere-accent bg-cashmere-accent/10 text-cashmere-accent-dark"
-                            : "border-cashmere-border text-cashmere-text hover:border-cashmere-accent"
-                        }`}
-                      >
-                        <Heart size={14} strokeWidth={2} fill={design.isFavorited ? "currentColor" : "none"} />
-                        {design.isFavorited ? "Saved" : "Save"}
-                      </button>
-                      {design.canVote ? (
-                        <button
-                          type="button"
-                          disabled={busyId === design.id}
-                          onClick={() => toggleVote(design)}
-                          className={`flex flex-1 items-center justify-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium text-white transition-colors disabled:opacity-60 ${
-                            design.isVoted ? "bg-cashmere-accent-dark" : "bg-cashmere-accent hover:bg-cashmere-accent-dark"
-                          }`}
-                        >
-                          <BarChart3 size={14} strokeWidth={2} />
-                          {design.isVoted ? "Voted" : "Vote"}
-                        </button>
-                      ) : design.isVoted ? (
-                        // Voting closed (client email 2026-09-17: it closes
-                        // for everyone once a design reaches "Coming to
-                        // Production") after this member already voted —
-                        // the vote itself isn't erased, so say so rather
-                        // than silently dropping the indicator.
-                        <span className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-cashmere-accent bg-cashmere-accent/10 px-3 py-1.5 text-xs font-medium text-cashmere-accent-dark">
-                          <BarChart3 size={14} strokeWidth={2} />
-                          Voted
-                        </span>
-                      ) : (
-                        <span className="flex flex-1 items-center justify-center gap-1.5 rounded-full border border-dashed border-cashmere-border px-3 py-1.5 text-[11px] text-cashmere-text-muted">
-                          {design.status === "SELECTED_FOR_PRODUCTION" || design.status === "PAST_ROUND"
-                            ? "Voting closed"
-                            : "Founding Members vote"}
-                        </span>
-                      )}
-                    </div>
-                    {design.canGiveFeedback && (
-                      <button
-                        type="button"
-                        onClick={() => setFeedbackFor(design)}
-                        className="-mt-1 flex items-center justify-center gap-1.5 text-xs font-medium text-cashmere-accent-dark hover:underline"
-                      >
-                        <MessageSquare size={13} strokeWidth={2} />
-                        Give feedback
-                        {design.myFeedback.length > 0 && (
-                          <span className="text-cashmere-text-muted">· {design.myFeedback.length} sent</span>
-                        )}
-                      </button>
-                    )}
-                  </div>
+          {state.status === "loaded" && (
+            <>
+              <div className="flex flex-wrap gap-2 border-b border-cashmere-border pb-3">
+                {(Object.keys(TAB_LABELS) as Tab[]).map((t) => (
+                  <button
+                    key={t}
+                    onClick={() => setTab(t)}
+                    className={`rounded-full px-4 py-1.5 text-sm font-medium transition-colors ${
+                      tab === t
+                        ? "bg-cashmere-navy text-white"
+                        : "border border-cashmere-border text-cashmere-text hover:border-cashmere-accent"
+                    }`}
+                  >
+                    {TAB_LABELS[t]} ({counts[t]})
+                  </button>
                 ))}
               </div>
-            )}
-          </>
-        )}
+
+              {visible.length === 0 && (
+                <div className="flex flex-col items-center gap-3 rounded-2xl border border-cashmere-border bg-white px-6 py-16 text-center">
+                  <Palette size={28} strokeWidth={1.5} className="text-cashmere-text-muted" />
+                  <p className="font-medium text-cashmere-text">
+                    {tab === "FAVOURITES" ? "No favourites saved yet" : "Nothing here yet"}
+                  </p>
+                  <p className="max-w-sm text-sm text-cashmere-text-muted">
+                    {tab === "FAVOURITES"
+                      ? "Save a design you love and it'll show up here."
+                      : "Check back soon for new designs."}
+                  </p>
+                </div>
+              )}
+
+              {visible.length > 0 && (
+                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
+                  {visible.map((design) => (
+                    <DesignCard
+                      key={design.id}
+                      design={design}
+                      busy={actions.busyId === design.id}
+                      memberFavourite={design.id === memberFavouriteId}
+                      onToggleFavorite={() => actions.toggleFavorite(design)}
+                      onToggleVote={() => actions.toggleVote(design)}
+                      onFeedback={() => actions.setFeedbackFor(design)}
+                    />
+                  ))}
+                </div>
+              )}
+            </>
+          )}
+        </section>
+
+        {/* How it works */}
+        <section id="how-it-works" className="scroll-mt-24 flex flex-col gap-5">
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <h2 className="font-serif text-2xl tracking-tight text-cashmere-text">How it works</h2>
+            <p className="text-sm text-cashmere-text-muted">From idea to your wardrobe – together.</p>
+          </div>
+          <ol className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+            {HOW_IT_WORKS.map(({ icon: Icon, title, text }, i) => (
+              <li key={title} className="flex gap-4 rounded-2xl border border-cashmere-border bg-white p-5">
+                <div className="flex flex-col items-center gap-2">
+                  <span className="flex h-7 w-7 items-center justify-center rounded-full bg-cashmere-accent-dark text-xs font-semibold text-white">
+                    {i + 1}
+                  </span>
+                  <Icon size={22} strokeWidth={1.5} className="text-cashmere-accent-dark" />
+                </div>
+                <div>
+                  <p className="font-medium text-cashmere-text">{title}</p>
+                  <p className="mt-1 text-sm text-cashmere-text-muted">{text}</p>
+                </div>
+              </li>
+            ))}
+          </ol>
+        </section>
+
+        {/* Follow the journey */}
+        <section className="flex flex-col gap-5 rounded-2xl border border-cashmere-border bg-white p-6 sm:p-8">
+          <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+            <h2 className="font-serif text-2xl tracking-tight text-cashmere-text">Follow the journey</h2>
+            <p className="text-sm text-cashmere-text-muted">See how member insights move from concept to collection.</p>
+          </div>
+          <ol className="grid grid-cols-2 gap-x-3 gap-y-6 sm:grid-cols-4 lg:grid-cols-7">
+            {JOURNEY.map(({ icon: Icon, title, text }, i) => (
+              <li key={title} className="relative flex flex-col items-center gap-2 text-center">
+                {i < JOURNEY.length - 1 && (
+                  <span aria-hidden className="absolute left-[calc(50%+30px)] top-7 hidden h-px w-[calc(100%-60px)] bg-cashmere-accent/40 lg:block" />
+                )}
+                <span
+                  className={`flex h-14 w-14 items-center justify-center rounded-full border ${
+                    title === "Member Insights"
+                      ? "border-cashmere-accent-dark bg-cashmere-accent-dark text-white"
+                      : "border-cashmere-accent/50 bg-white text-cashmere-accent-dark"
+                  }`}
+                >
+                  <Icon size={22} strokeWidth={1.5} />
+                </span>
+                <p className="text-sm font-medium text-cashmere-text">{title}</p>
+                <p className="text-xs text-cashmere-text-muted">{text}</p>
+              </li>
+            ))}
+          </ol>
+        </section>
       </div>
-      {feedbackFor && (
-        <DesignFeedbackDialog design={feedbackFor} onClose={() => setFeedbackFor(null)} onChanged={load} />
+      {actions.feedbackFor && (
+        <DesignFeedbackDialog design={actions.feedbackFor} onClose={() => actions.setFeedbackFor(null)} onChanged={load} />
       )}
     </RequireAccess>
   );

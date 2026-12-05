@@ -34,7 +34,9 @@ export function DesignerProfileCard({ profile, compact = false }: { profile: Pub
         <p className={`font-serif tracking-tight text-cashmere-text ${compact ? "text-xl" : "text-2xl"}`}>
           {profile.studioName || profile.name}
         </p>
-        {profile.studioName && <p className="text-sm text-cashmere-text-muted">{profile.name}</p>}
+        {profile.studioName && profile.studioName !== profile.name && (
+          <p className="text-sm text-cashmere-text-muted">{profile.name}</p>
+        )}
         {profile.designFocus && (
           <p className="mt-1 text-xs font-semibold uppercase tracking-wide text-cashmere-accent-dark">{profile.designFocus}</p>
         )}
